@@ -2,27 +2,60 @@
   "rules": {
     "properties": {
       ".read": true,
-      ".write": true
+      ".write": "auth != null && (auth.token.admin == true || auth.token.email == 'admin@kayancity.com')"
     },
     "settings": {
       ".read": true,
-      ".write": true
+      ".write": "auth != null && (auth.token.admin == true || auth.token.email == 'admin@kayancity.com')"
     },
     "students": {
-      ".read": true,
-      ".write": true
-    },
-    "requests": {
-      ".read": true,
-      ".write": true
-    },
-    "request_counter": {
-      ".read": true,
-      ".write": true
+      ".read": "auth != null && (auth.token.admin == true || auth.token.email == 'admin@kayancity.com')",
+      ".write": "auth != null && (auth.token.admin == true || auth.token.email == 'admin@kayancity.com')"
     },
     "journal_entries": {
-      ".read": true,
-      ".write": true
-    }
+      ".read": "auth != null && (auth.token.admin == true || auth.token.email == 'admin@kayancity.com')",
+      ".write": "auth != null && (auth.token.admin == true || auth.token.email == 'admin@kayancity.com')"
+    },
+    "request_counter": {
+      ".read": "auth != null && (auth.token.admin == true || auth.token.email == 'admin@kayancity.com')",
+      ".write": "auth != null && (auth.token.admin == true || auth.token.email == 'admin@kayancity.com')"
+    },
+    "requests": {
+      ".read": "auth != null && (auth.token.admin == true || auth.token.email == 'admin@kayancity.com')",
+      ".write": "auth != null && (auth.token.admin == true || auth.token.email == 'admin@kayancity.com')",
+      "$id": {
+        ".write": "(auth != null && (auth.token.admin == true || auth.token.email == 'admin@kayancity.com')) || (!data.exists() && newData.hasChildren(['id','orderNum','name','phone','type','notes','status','createdAt']))",
+        ".validate": "newData.hasChildren(['id','orderNum','name','phone','type','notes','status','createdAt'])",
+        "id": {
+          ".validate": "newData.isString() && newData.val() == $id && newData.val().length <= 64"
+        },
+        "orderNum": {
+          ".validate": "newData.isNumber()"
+        },
+        "name": {
+          ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 60"
+        },
+        "phone": {
+          ".validate": "newData.isString() && newData.val().length >= 10 && newData.val().length <= 18"
+        },
+        "type": {
+          ".validate": "newData.isString() && newData.val().length <= 80"
+        },
+        "notes": {
+          ".validate": "newData.isString() && newData.val().length <= 400"
+        },
+        "status": {
+          ".validate": "newData.val() == 'new' || (auth != null && (auth.token.admin == true || auth.token.email == 'admin@kayancity.com'))"
+        },
+        "createdAt": {
+          ".validate": "newData.isNumber() && newData.val() <= now + 300000"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    ".read": false,
+    ".write": false
   }
 }

@@ -705,12 +705,37 @@ window.KAYAN_CONFIG = {
   }
 
   // 2. Render Public Properties
-  let publicFilter = "all", publicLimit = 24;
+  let publicFilter = "all", publicLocation = "", publicLimit = 24;
+  function updateFilterTabs(){
+    const props = getProps();
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      const f = btn.getAttribute("data-filter");
+      const count = f === "all" ? props.length : props.filter(x => x.category === f).length;
+      btn.hidden = f !== "all" && count === 0;
+      btn.classList.toggle("active", f === publicFilter);
+      btn.setAttribute("aria-pressed", f === publicFilter ? "true" : "false");
+    });
+    if(publicFilter !== "all" && !props.some(x => x.category === publicFilter)){
+      // Keep an explicitly searched empty category visible as an honest empty state;
+      // only its tab is hidden until inventory exists.
+    }
+  }
+  function applyPublicFilter(filter, location){
+    publicFilter = filter || "all";
+    publicLocation = (location || "").trim();
+    publicLimit = 24;
+    updateFilterTabs();
+    renderPublicProperties();
+  }
   function renderPublicProperties(filter){
     if(filter && filter !== publicFilter) publicLimit = 24;
     publicFilter = filter || publicFilter;
+    updateFilterTabs();
     const props = getProps();
-    const filtered = publicFilter === "all" ? props : props.filter(p => p.category === publicFilter);
+    const filtered = props.filter(p =>
+      (publicFilter === "all" || p.category === publicFilter) &&
+      (!publicLocation || String(p.location || "").includes(publicLocation) || String(p.title || "").includes(publicLocation))
+    );
     const grid = document.getElementById("properties-grid");
     if(!grid) return;
     if(!loaded && db){ grid.innerHTML = '<div class="empty-state-box"><p style="color:var(--text-muted)">جاري تحميل الوحدات…</p></div>'; return; }
@@ -721,9 +746,15 @@ window.KAYAN_CONFIG = {
         <div class="empty-state-box">
           <h3 style="color:#fff; font-size:1.4rem; margin-bottom:8px;">لا توجد وحدات معروضة حالياً</h3>
           <p style="color:var(--text-muted); font-size:0.95rem; margin-bottom:16px;">يرجى التواصل معنا للاستفسار عن أحدث الوحدات المتاحة ومواعيد التسليم.</p>
+          <button type="button" class="btn-outline" id="clear-property-filter">عرض كل الوحدات</button>
           <a href="#contact" class="btn-primary" style="display:inline-flex; text-decoration:none;">تواصل مع فريق المبيعات</a>
         </div>
       `;
+      document.getElementById("clear-property-filter")?.addEventListener("click", () => {
+        const cat = document.getElementById("hero-search-cat"); if(cat) cat.value = "all";
+        const loc = document.getElementById("hero-search-location"); if(loc) loc.value = "";
+        applyPublicFilter("all", "");
+      });
       return;
     }
 
@@ -743,7 +774,7 @@ window.KAYAN_CONFIG = {
             ${isSold ? 'تم البيع / Sold Out' : (isReserved ? 'محجوز مؤقتاً' : esc(p.badge || 'متاح للحجز'))}
           </div>
           ${p.video ? `<button type="button" class="video-play-badge" data-video-prop-id="${esc(p.id)}" title="مشاهدة فيديو الشقة">🎥 فيديو الشقة</button>` : ''}
-          <div class="card-price">${esc(p.price)}</div>
+          <div class="card-price">${esc(p.price || "السعر عند التواصل")}</div>
         </div>
         <div class="card-body">
           <h3>${esc(p.title)}</h3>
@@ -773,8 +804,8 @@ window.KAYAN_CONFIG = {
                 '<a href="#contact" class="btn-primary" style="flex:1; justify-content:center;">حجز الشقة</a>'
               )
             }
-            ${p.video ? `<button type="button" class="btn-outline btn-video-trigger" data-video-prop-id="${esc(p.id)}" style="cursor:pointer; display:inline-flex; align-items:center; gap:6px;"><span>🎥 فيديو</span></button>` : ''}
-            <a href="#contact" class="btn-outline">معاينة 3D</a>
+            ${p.video ? `<button type="button" class="btn-outline btn-video-trigger" data-video-prop-id="${esc(p.id)}" style="cursor:pointer; display:inline-flex; align-items:center; gap:6px;"><span>🎥 فيديو الوحدة</span></button>` : ''}
+            ${isSold ? '' : `<button type="button" class="btn-outline" data-book-property="${esc(p.title || "وحدة")}">طلب معاينة</button>`}
           </div>
         </div>
       `;
@@ -791,11 +822,27 @@ window.KAYAN_CONFIG = {
 
   // Filter Buttons on Public Site
   document.querySelectorAll(".tab-btn").forEach(btn => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
-      btn.classList.add("active");
-      renderPublicProperties(btn.getAttribute("data-filter"));
-    });
+    btn.addEventListener("click", () => applyPublicFilter(btn.getAttribute("data-filter"), publicLocation));
+  });
+  document.getElementById("hero-search-btn")?.addEventListener("click", () => {
+    applyPublicFilter(
+      document.getElementById("hero-search-cat")?.value || "all",
+      document.getElementById("hero-search-location")?.value || ""
+    );
+    document.getElementById("properties")?.scrollIntoView({behavior:"smooth"});
+  });
+  document.querySelectorAll("[data-category-link]").forEach(link => {
+    link.addEventListener("click", () => applyPublicFilter(link.getAttribute("data-category-link"), ""));
+  });
+  document.getElementById("properties-grid")?.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-book-property]");
+    if(!btn) return;
+    const notes = document.getElementById("booking-notes");
+    const type = document.getElementById("booking-type");
+    if(type) type.value = "شراء واستثمار وحدات";
+    if(notes) notes.value = "أرغب في معاينة: " + btn.getAttribute("data-book-property");
+    document.getElementById("contact")?.scrollIntoView({behavior:"smooth"});
+    setTimeout(() => document.getElementById("booking-name")?.focus(), 500);
   });
 
   // 3. Render Admin Properties Table
@@ -1902,6 +1949,8 @@ window.KAYAN_CONFIG = {
   if(floatTrigger){
     floatTrigger.addEventListener("click", triggerLoginPrompt);
   }
+  if(location.hash === "#admin") setTimeout(triggerLoginPrompt, 300);
+  window.addEventListener("hashchange", () => { if(location.hash === "#admin") triggerLoginPrompt(); });
 
   if(passcodeCancel){
     passcodeCancel.addEventListener("click", () => {
@@ -2025,22 +2074,13 @@ window.KAYAN_CONFIG = {
         await auth.signInWithEmailAndPassword(CFG.ADMIN_EMAIL, pass);
       } catch(err){
         btn.disabled = false;
+        recordFailedLogin();
+        updateLockoutUI();
         const c = (err && err.code) || "";
         if(c === "auth/invalid-credential" || c === "auth/user-not-found" || c === "auth/wrong-password" || c === "auth/invalid-login-credentials"){
-          try {
-            await auth.createUserWithEmailAndPassword(CFG.ADMIN_EMAIL, pass);
-          } catch(e2){
-            btn.disabled = false;
-            recordFailedLogin();
-            updateLockoutUI();
-            if(e2 && e2.code === "auth/email-already-in-use") return fail("الرقم السري غير صحيح. يمكنك تعيين كلمة سر لحساب " + CFG.ADMIN_EMAIL + " من Firebase > Authentication");
-            return fail(explain(e2));
-          }
-        } else {
-          recordFailedLogin();
-          updateLockoutUI();
-          return fail(explain(err));
+          return fail("الرقم السري غير صحيح");
         }
+        return fail(explain(err));
       }
       if(!(await refreshAdminState(auth.currentUser))){
         await auth.signOut();
@@ -2389,8 +2429,24 @@ window.KAYAN_CONFIG = {
     });
   }
 
+  function showBookingError(message, fieldId){
+    const box = document.getElementById("booking-form-error");
+    if(box){ box.textContent = message; box.classList.add("show"); }
+    ["booking-name","booking-phone"].forEach(id => document.getElementById(id)?.removeAttribute("aria-invalid"));
+    if(fieldId){
+      const field = document.getElementById(fieldId);
+      field?.setAttribute("aria-invalid", "true");
+      field?.focus();
+    }
+  }
+  function clearBookingError(){
+    const box = document.getElementById("booking-form-error");
+    if(box){ box.textContent = ""; box.classList.remove("show"); }
+  }
   if(bookingForm){
+    bookingForm.addEventListener("input", clearBookingError);
     bookingForm.addEventListener("submit", async (e) => {
+      clearBookingError();
       e.preventDefault();
       const submitBtn = document.getElementById("booking-submit-btn");
 
@@ -2410,7 +2466,7 @@ window.KAYAN_CONFIG = {
       const now = Date.now();
       if(now - lastSubmit < 25000){
         const wait = Math.ceil((25000 - (now - lastSubmit)) / 1000);
-        alert(`يرجى الانتظار (${wait}) ثانية قبل إرسال طلب جديد لمنع التكرار والإغراق.`);
+        showBookingError(`يرجى الانتظار (${wait}) ثانية قبل إرسال طلب جديد.`);
         if(submitBtn) submitBtn.disabled = false;
         return;
       }
@@ -2423,31 +2479,31 @@ window.KAYAN_CONFIG = {
       // 3. التحقق الأمني الصارم ومنع ثغرات XSS وحقن الأكواد البرمجية (Anti-XSS Validation)
       const xssCheck = /[<>'"`;\(\)\{\}\[\]\\]|javascript:|vbscript:|data:text\/html/i;
       if(xssCheck.test(rawName)){
-        alert("⚠️ يرجى إدخال اسم حقيقي بدون علامات برمجية أو رموز خاصة لمنع ثغرات الحقن.");
+        showBookingError("يرجى إدخال اسم حقيقي بدون رموز خاصة.", "booking-name");
         if(submitBtn) submitBtn.disabled = false;
         return;
       }
 
       const name = sanitizeInput(rawName, 60);
       if(!name || name.length < 2 || name.length > 60){
-        alert("يرجى إدخال اسم صحيح يتراوح بين 2 و 60 حرفاً.");
+        showBookingError("يرجى إدخال اسم صحيح يتراوح بين 2 و 60 حرفاً.", "booking-name");
         if(submitBtn) submitBtn.disabled = false;
         return;
       }
 
       const phone = sanitizeInput(rawPhone, 20);
-      const cleanPhoneDigits = phone.replace(/[^\d+]/g, "");
-      if(cleanPhoneDigits.length < 10 || cleanPhoneDigits.length > 18){
-        alert("يرجى إدخال رقم هاتف صحيح ومكتمل.");
+      const cleanPhoneDigits = phone.replace(/\D/g, "").replace(/^20(?=01\d{9}$)/, "");
+      if(!/^01[0125]\d{8}$/.test(cleanPhoneDigits)){
+        showBookingError("يرجى إدخال رقم موبايل مصري صحيح يبدأ بـ 01 ومكوّن من 11 رقماً.", "booking-phone");
         if(submitBtn) submitBtn.disabled = false;
         return;
       }
 
       const validTypes = [
         "معاينة وحجز شقة مفروشة",
-        "حجز سكن طلابي",
-        "معاينة شقة للبيع / شراء",
-        "استفسار عام عن العقارات"
+        "تسجيل شقة تحت إدارة كيان سيتي (للملاك)",
+        "شراء واستثمار وحدات",
+        "سكن طلابي VIP"
       ];
       const type = validTypes.includes(rawType) ? rawType : "معاينة وحجز شقة مفروشة";
 
@@ -2459,33 +2515,8 @@ window.KAYAN_CONFIG = {
         submitBtn.textContent = "جارٍ حفظ وإرسال الطلب...";
       }
 
-      let reqNum = 1;
-      if(db){
-        try {
-          const txRes = await db.ref("request_counter").transaction(current => {
-            return (current || 0) + 1;
-          });
-          if(txRes && txRes.committed && txRes.snapshot && txRes.snapshot.val() != null){
-            reqNum = txRes.snapshot.val();
-          } else {
-            const fallbackSnap = await db.ref("request_counter").get();
-            if(fallbackSnap && fallbackSnap.exists() && fallbackSnap.val()){
-              reqNum = fallbackSnap.val();
-            }
-          }
-        } catch(e){
-          console.warn("Counter transaction failed, falling back:", e);
-          const localCount = parseInt(localStorage.getItem("kayan_local_req_counter") || "0", 10) + 1;
-          localStorage.setItem("kayan_local_req_counter", String(localCount));
-          reqNum = localCount;
-        }
-      } else {
-        const localCount = parseInt(localStorage.getItem("kayan_local_req_counter") || "0", 10) + 1;
-        localStorage.setItem("kayan_local_req_counter", String(localCount));
-        reqNum = localCount;
-      }
-
-      const reqId = "req_" + reqNum;
+      const reqNum = Date.now();
+      const reqId = "req_" + reqNum + "_" + Math.random().toString(36).slice(2, 8);
       const reqData = {
         id: reqId,
         orderNum: reqNum,
@@ -2498,11 +2529,13 @@ window.KAYAN_CONFIG = {
       };
 
       try {
-        if(db){
-          await db.ref("requests/" + reqId).set(reqData);
-        }
+        if(!db) throw new Error("database-unavailable");
+        await db.ref("requests/" + reqId).set(reqData);
       } catch(err){
         console.warn("Failed to write request to db:", err);
+        if(submitBtn){ submitBtn.disabled = false; submitBtn.textContent = "إرسال طلب الحجز فوراً"; }
+        showBookingError("تعذر حفظ الطلب الآن. حاول مرة أخرى، أو تواصل معنا مباشرة عبر واتساب.");
+        return;
       }
 
       const encodedMsg = encodeURIComponent(
