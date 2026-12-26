@@ -1073,6 +1073,35 @@ window.KAYAN_CONFIG = {
   ];
   const SUPABASE_VIDEO_BUCKET = "kayan-videos";
   const SUPABASE_VIDEO_MAX_BYTES = 50 * 1024 * 1024;
+  // Cloudinary للفيديوهات الأكبر (unsigned preset، بدون أي secret في المتصفح)
+  const CLOUDINARY_CLOUD_NAME = "ucwp3lro";
+  const CLOUDINARY_UPLOAD_PRESET = "kayan-videos";
+  const CLOUDINARY_VIDEO_MAX_BYTES = 100 * 1024 * 1024;
+  function uploadVideoToCloudinary(file, onProgress){
+    return new Promise((resolve, reject) => {
+      if(!isAdmin) return reject(new Error("admin-required"));
+      if(file.size > CLOUDINARY_VIDEO_MAX_BYTES) return reject(new Error("video-too-large"));
+      const form = new FormData();
+      form.append("file", file);
+      form.append("upload_preset", CLOUDINARY_UPLOAD_PRESET);
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", "https://api.cloudinary.com/v1_1/" + CLOUDINARY_CLOUD_NAME + "/video/upload");
+      xhr.upload.onprogress = (ev) => {
+        if(onProgress && ev.lengthComputable) onProgress(Math.round(ev.loaded / ev.total * 100));
+      };
+      xhr.onload = () => {
+        let data = null;
+        try { data = JSON.parse(xhr.responseText || "{}"); } catch(e){}
+        if(xhr.status >= 200 && xhr.status < 300 && data && data.secure_url){
+          resolve(data.secure_url);
+        } else {
+          reject(new Error("cloudinary-upload-" + xhr.status));
+        }
+      };
+      xhr.onerror = () => reject(new Error("cloudinary-upload-network"));
+      xhr.send(form);
+    });
+  }
   function uploadVideoToSupabaseProject(project, file, onProgress){
     return new Promise((resolve, reject) => {
       if(!isAdmin) return reject(new Error("admin-required"));
@@ -1329,8 +1358,8 @@ window.KAYAN_CONFIG = {
   document.getElementById("form-prop-video-file")?.addEventListener("change", async (e) => {
     const file = e.target.files && e.target.files[0];
     if(!file) return;
-    if(!/^video\/(mp4|webm)$/i.test(file.type || "") || file.size > SUPABASE_VIDEO_MAX_BYTES){
-      showToast("⚠️ الفيديو لازم يكون MP4 أو WebM وبحد أقصى 50 ميجا");
+    if(!/^video\/(mp4|webm)$/i.test(file.type || "") || file.size > CLOUDINARY_VIDEO_MAX_BYTES){
+      showToast("⚠️ الفيديو لازم يكون MP4 أو WebM وبحد أقصى 100 ميجا");
       e.target.value = "";
       return;
     }
@@ -1350,8 +1379,24 @@ window.KAYAN_CONFIG = {
     `);
 
     // 1. الرفع على Supabase Storage (لحد 50 ميجا)
+    if(file.size <= SUPABASE_VIDEO_MAX_BYTES){
+      try {
+        const url = await uploadVideoToSupabase(file, (pct) => {
+          const el = document.getElementById("prop-upload-pct");
+          if(el) el.textContent = pct + "%";
+        });
+        setPropVideo(url);
+        showMsg(`<div style="color:#10b981; font-weight:bold; margin-top:4px;">✓ تم رفع الفيديو (${sizeMB} ميجا). احفظ الشقة عشان يظهر في الكارت 🎥</div>`);
+        showToast("تم رفع الفيديو بنجاح! 🎥");
+        return;
+      } catch(err){
+        console.warn("Supabase video upload failed, trying Cloudinary:", err);
+      }
+    }
+
+    // 2. Cloudinary للفيديو الأكبر من 50 ميجا (لحد 100) أو لو Supabase فشل
     try {
-      const url = await uploadVideoToSupabase(file, (pct) => {
+      const url = await uploadVideoToCloudinary(file, (pct) => {
         const el = document.getElementById("prop-upload-pct");
         if(el) el.textContent = pct + "%";
       });
@@ -1360,10 +1405,10 @@ window.KAYAN_CONFIG = {
       showToast("تم رفع الفيديو بنجاح! 🎥");
       return;
     } catch(err){
-      console.warn("Supabase video upload failed, falling back to Firebase:", err);
+      console.warn("Cloudinary video upload failed, falling back to Firebase:", err);
     }
 
-    // 2. محاولة الرفع السحابي (إذا كانت الخدمة مفعلة في المشروع)
+    // 3. محاولة الرفع السحابي (إذا كانت الخدمة مفعلة في المشروع)
     try {
       const url = await uploadFileToFirebaseStorage(file, (pct) => {
         const el = document.getElementById("prop-upload-pct");
@@ -1381,7 +1426,7 @@ window.KAYAN_CONFIG = {
       console.warn("Storage upload not available, processing direct file attach:", err);
     }
 
-    // 3. Firebase Storage غير مفعّل: الرفع المباشر على قاعدة البيانات الحالية
+    // 4. Firebase Storage غير مفعّل: الرفع المباشر على قاعدة البيانات الحالية
     if(file.size <= RTDB_VIDEO_MAX_BYTES){
       try {
         const ref = await uploadVideoToRtdb(file, (pct) => {
@@ -1402,8 +1447,8 @@ window.KAYAN_CONFIG = {
     if(fileIn) fileIn.value = "";
     showMsg(`
       <div style="background:rgba(245, 158, 11, 0.12); border:1px solid rgba(245, 158, 11, 0.45); border-radius:10px; padding:14px; margin-top:8px; text-align:right; line-height:1.75; color:#fff;">
-        <div style="font-weight:700; color:#fbbf24;">⚠️ الرفع المباشر من الموقع لحد 50 ميجا</div>
-        <div style="font-size:0.84rem; color:#cbd5e1;">الفيديو ده ${sizeMB} ميجا. صغّره لحد 50 ميجا وارفعه من هنا، أو الصق رابط YouTube / Google Drive في خانة الرابط وهيشتغل بأي حجم.</div>
+        <div style="font-weight:700; color:#fbbf24;">⚠️ الرفع المباشر من الموقع لحد 100 ميجا</div>
+        <div style="font-size:0.84rem; color:#cbd5e1;">الفيديو ده ${sizeMB} ميجا. صغّره لحد 100 ميجا وارفعه من هنا، أو الصق رابط YouTube / Google Drive في خانة الرابط وهيشتغل بأي حجم.</div>
       </div>
     `);
     showToast("⚠️ تعذّر رفع الفيديو، جرّب تاني أو الصق رابط");
