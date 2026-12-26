@@ -135,6 +135,32 @@
       }
     },
     ".read": false,
-    ".write": false
+    ".write": false,
+    "property_videos": {
+      ".read": true,
+      ".write": "auth != null && (auth.token.admin == true || (auth.token.email == 'admin@kayancity.com' && auth.token.email_verified == true))",
+      "$id": {
+        "mime": {
+          ".validate": "newData.val() == 'video/mp4' || newData.val() == 'video/webm' || newData.val() == 'video/quicktime'"
+        },
+        "size": {
+          ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 10485760"
+        },
+        "chunkCount": {
+          ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 64"
+        },
+        "createdAt": {
+          ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= now + 86400000"
+        },
+        "chunks": {
+          "$i": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 245760"
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    }
   }
 }
