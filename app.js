@@ -849,9 +849,10 @@ window.KAYAN_CONFIG = {
     const btn = e.target.closest("[data-book-property]");
     if(!btn) return;
     const notes = document.getElementById("booking-notes");
-    const type = document.getElementById("booking-type");
-    if(type) type.value = "شراء واستثمار وحدات";
-    if(notes) notes.value = "أرغب في معاينة: " + btn.getAttribute("data-book-property");
+    const apartment = document.getElementById("booking-apartment");
+    document.querySelector('[data-booking-tab="own"]')?.click();
+    if(apartment) apartment.value = btn.getAttribute("data-book-property") || "";
+    if(notes) notes.value = "أرغب في معاينة هذه الشقة";
     document.getElementById("contact")?.scrollIntoView({behavior:"smooth"});
     setTimeout(() => document.getElementById("booking-name")?.focus(), 500);
   });
@@ -2453,7 +2454,7 @@ window.KAYAN_CONFIG = {
   function showBookingError(message, fieldId){
     const box = document.getElementById("booking-form-error");
     if(box){ box.textContent = message; box.classList.add("show"); }
-    ["booking-name","booking-phone"].forEach(id => document.getElementById(id)?.removeAttribute("aria-invalid"));
+    ["booking-name","booking-phone","booking-apartment","booking-appointment"].forEach(id => document.getElementById(id)?.removeAttribute("aria-invalid"));
     if(fieldId){
       const field = document.getElementById(fieldId);
       field?.setAttribute("aria-invalid", "true");
@@ -2464,6 +2465,28 @@ window.KAYAN_CONFIG = {
     const box = document.getElementById("booking-form-error");
     if(box){ box.textContent = ""; box.classList.remove("show"); }
   }
+  function setBookingTab(mode){
+    const isOwn = mode === "own";
+    document.querySelectorAll("[data-booking-tab]").forEach(btn => {
+      const active = btn.getAttribute("data-booking-tab") === mode;
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+      btn.style.background = active ? "rgba(212,175,55,0.15)" : "transparent";
+      btn.style.borderColor = active ? "var(--gold)" : "rgba(255,255,255,0.25)";
+    });
+    const typeEl = document.getElementById("booking-type");
+    if(typeEl) typeEl.value = isOwn ? "طلب حجز تمليك" : "طلب حجز إيجار";
+    const aptLabel = document.getElementById("booking-apartment-label");
+    if(aptLabel) aptLabel.textContent = isOwn ? "الشقة أنهي شقة؟ *" : "إيجار لأنهي شقة؟ *";
+    const apptGroup = document.getElementById("booking-appointment-group");
+    if(apptGroup) apptGroup.hidden = !isOwn;
+    const appt = document.getElementById("booking-appointment");
+    if(appt) appt.required = isOwn;
+    const notesLabel = document.getElementById("booking-notes-label");
+    if(notesLabel) notesLabel.textContent = isOwn ? "ملاحظات (اختياري)" : "ملاحظة (المعاد إمتى؟)";
+  }
+  document.querySelectorAll("[data-booking-tab]").forEach(btn => {
+    btn.addEventListener("click", () => setBookingTab(btn.getAttribute("data-booking-tab")));
+  });
   if(bookingForm){
     bookingForm.addEventListener("input", clearBookingError);
     bookingForm.addEventListener("submit", async (e) => {
@@ -2495,6 +2518,8 @@ window.KAYAN_CONFIG = {
       const rawName = (document.getElementById("booking-name")?.value || "").trim();
       const rawPhone = (document.getElementById("booking-phone")?.value || "").trim();
       const rawType = (document.getElementById("booking-type")?.value || "").trim();
+      const rawApartment = (document.getElementById("booking-apartment")?.value || "").trim();
+      const rawAppointment = (document.getElementById("booking-appointment")?.value || "").trim();
       const rawNotes = (document.getElementById("booking-notes")?.value || "").trim();
 
       // 3. التحقق الأمني الصارم ومنع ثغرات XSS وحقن الأكواد البرمجية (Anti-XSS Validation)
@@ -2520,16 +2545,31 @@ window.KAYAN_CONFIG = {
         return;
       }
 
-      const validTypes = [
-        "معاينة وحجز شقة مفروشة",
-        "تسجيل شقة تحت إدارة كيان سيتي (للملاك)",
-        "شراء واستثمار وحدات",
-        "سكن طلابي VIP"
-      ];
-      const type = validTypes.includes(rawType) ? rawType : "معاينة وحجز شقة مفروشة";
+      const validTypes = ["طلب حجز إيجار", "طلب حجز تمليك"];
+      const type = validTypes.includes(rawType) ? rawType : "طلب حجز إيجار";
+
+      const apartment = sanitizeInput(rawApartment, 120);
+      if(!apartment || apartment.length < 2){
+        showBookingError("يرجى كتابة الشقة المطلوبة.", "booking-apartment");
+        if(submitBtn) submitBtn.disabled = false;
+        return;
+      }
+      let appointmentText = "";
+      if(type === "طلب حجز تمليك"){
+        const apptDate = rawAppointment ? new Date(rawAppointment) : null;
+        if(!apptDate || isNaN(apptDate.getTime())){
+          showBookingError("يرجى تحديد معاد المعاينة.", "booking-appointment");
+          if(submitBtn) submitBtn.disabled = false;
+          return;
+        }
+        appointmentText = apptDate.toLocaleString("ar-EG");
+      }
 
       // تعقيم الملاحظات من أي وسوم HTML أو بروتوكولات خبيثة نهائياً
-      const notes = sanitizeInput(rawNotes, 400);
+      const notes = sanitizeInput(
+        "الشقة: " + apartment +
+        (appointmentText ? " | المعاد: " + appointmentText : "") +
+        (rawNotes ? " | " + rawNotes : ""), 400);
 
       if(submitBtn){
         submitBtn.disabled = true;
@@ -2551,7 +2591,13 @@ window.KAYAN_CONFIG = {
 
       try {
         if(!db) throw new Error("database-unavailable");
-        await db.ref("requests/" + reqId).set(reqData);
+        try {
+          await db.ref("requests/" + reqId).set(reqData);
+        } catch(firstErr){
+          // توافق مؤقت لحد ما قواعد Firebase الجديدة تتنشر: نفس الطلب بالنوع القديم المسموح
+          const legacyType = type === "طلب حجز تمليك" ? "شراء واستثمار وحدات" : "معاينة وحجز شقة مفروشة";
+          await db.ref("requests/" + reqId).set({ ...reqData, type: legacyType, notes: ("[" + type + "] " + notes).slice(0, 400) });
+        }
       } catch(err){
         console.warn("Failed to write request to db:", err);
         if(submitBtn){ submitBtn.disabled = false; submitBtn.textContent = "إرسال طلب الحجز فوراً"; }
@@ -2587,6 +2633,7 @@ window.KAYAN_CONFIG = {
 
       localStorage.setItem("kayan_sec_last_booking_submit", String(Date.now()));
       bookingForm.reset();
+      setBookingTab("rent");
 
       if(bookingSuccessModal){
         bookingSuccessModal.classList.add("show");

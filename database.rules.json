@@ -118,7 +118,7 @@
           ".validate": "(auth != null && (auth.token.admin == true || (auth.token.email == 'admin@kayancity.com' && auth.token.email_verified == true))) || (newData.isString() && newData.val().matches(/^(\\+?20)?01[0125][0-9]{8}$/))"
         },
         "type": {
-          ".validate": "newData.val() == 'معاينة وحجز شقة مفروشة' || newData.val() == 'تسجيل شقة تحت إدارة كيان سيتي (للملاك)' || newData.val() == 'شراء واستثمار وحدات' || newData.val() == 'سكن طلابي VIP' || (auth != null && (auth.token.admin == true || (auth.token.email == 'admin@kayancity.com' && auth.token.email_verified == true)))"
+          ".validate": "newData.val() == 'طلب حجز إيجار' || newData.val() == 'طلب حجز تمليك' || newData.val() == 'معاينة وحجز شقة مفروشة' || newData.val() == 'تسجيل شقة تحت إدارة كيان سيتي (للملاك)' || newData.val() == 'شراء واستثمار وحدات' || newData.val() == 'سكن طلابي VIP' || (auth != null && (auth.token.admin == true || (auth.token.email == 'admin@kayancity.com' && auth.token.email_verified == true)))"
         },
         "notes": {
           ".validate": "(auth != null && (auth.token.admin == true || (auth.token.email == 'admin@kayancity.com' && auth.token.email_verified == true))) || (newData.isString() && newData.val().length >= 0 && newData.val().length <= 400)"

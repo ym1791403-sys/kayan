@@ -2651,50 +2651,10 @@ input[aria-invalid="true"]{border-color:#ef4444!important;outline:2px solid rgba
         <h3 style="font-family:'Cairo', system-ui, -apple-system, sans-serif; font-size:2rem; color:#fff; margin-bottom:12px;">فريق إدارة كيان سيتي في خدمتك</h3>
         <p style="color:var(--text-muted); margin-bottom:24px;">يسعدنا استقبال استفسارات الملاك والمستأجرين وتحديد مواعيد المعاينات الميدانية فوراً.</p>
 
-        <div class="team-list">
-          <div class="team-member">
-            <div class="member-info">
-              <b>م. مصطفى طلعت</b>
-              <span>المدير التنفيذي لإدارة الأصول</span>
-            </div>
-            <div class="member-actions">
-              <a href="tel:01017006541" class="btn-sm call">اتصال</a>
-              <a href="https://wa.me/201017006541" target="_blank" rel="noopener noreferrer" class="btn-sm wa">واتساب</a>
-            </div>
-          </div>
-
-          <div class="team-member">
-            <div class="member-info">
-              <b>أ. أحمد ناصر</b>
-              <span>مدير العمليات وشؤون الملاك</span>
-            </div>
-            <div class="member-actions">
-              <a href="tel:01091048919" class="btn-sm call">اتصال</a>
-              <a href="https://wa.me/201091048919" target="_blank" rel="noopener noreferrer" class="btn-sm wa">واتساب</a>
-            </div>
-          </div>
-
-          <div class="team-member">
-            <div class="member-info">
-              <b>أ. عمرو جلال</b>
-              <span>مسؤول علاقات النزلاء والتعاقدات</span>
-            </div>
-            <div class="member-actions">
-              <a href="tel:01029105138" class="btn-sm call">اتصال</a>
-              <a href="https://wa.me/201029105138" target="_blank" rel="noopener noreferrer" class="btn-sm wa">واتساب</a>
-            </div>
-          </div>
-
-          <div class="team-member">
-            <div class="member-info">
-              <b>أ. عمر قاسم</b>
-              <span>مسؤول شؤون وتسكين الطلاب</span>
-            </div>
-            <div class="member-actions">
-              <a href="tel:01070451554" class="btn-sm call">اتصال</a>
-              <a href="https://wa.me/201070451554" target="_blank" rel="noopener noreferrer" class="btn-sm wa">واتساب</a>
-            </div>
-          </div>
+        <!-- رقم موبايل الشركة المؤقت: يتبدّل من السطر اللي تحت ده بس لما الرقم النهائي يوصل -->
+        <div style="font-size:1.15rem; color:#b7c7db; margin-bottom:20px;">
+          <strong style="color:#fff">رقم موبايل الشركة:</strong>
+          <a id="company-mobile" href="tel:01017006541" style="color:var(--gold); text-decoration:none; font-weight:800;" dir="ltr">01017006541</a>
         </div>
 
         <div style="font-size:0.95rem; color:#b7c7db; line-height:2;">
@@ -2706,7 +2666,11 @@ input[aria-invalid="true"]{border-color:#ef4444!important;outline:2px solid rgba
 
       <!-- Quick Booking Form -->
       <div class="contact-form">
-        <h4 style="font-size:1.4rem; color:#fff; margin-bottom:18px;">طلب حجز موعد معاينة أو استشارة</h4>
+        <h4 style="font-size:1.4rem; color:#fff; margin-bottom:18px;">طلب حجز</h4>
+        <div role="tablist" aria-label="نوع طلب الحجز" style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:18px;">
+          <button type="button" role="tab" data-booking-tab="rent" aria-pressed="true" style="padding:12px; border-radius:12px; border:1px solid var(--gold); background:rgba(212,175,55,0.15); color:#fff; font-weight:800; cursor:pointer;">طلب حجز إيجار</button>
+          <button type="button" role="tab" data-booking-tab="own" aria-pressed="false" style="padding:12px; border-radius:12px; border:1px solid rgba(255,255,255,0.25); background:transparent; color:#fff; font-weight:800; cursor:pointer;">طلب حجز تمليك</button>
+        </div>
         <form id="booking-request-form" novalidate>
           <!-- Honeypot anti-bot protection -->
           <div style="display:none !important; opacity:0; position:absolute; left:-9999px;" aria-hidden="true">
@@ -2720,18 +2684,18 @@ input[aria-invalid="true"]{border-color:#ef4444!important;outline:2px solid rgba
             <label for="booking-phone">رقم الهاتف / الواتساب *</label>
             <input type="tel" id="booking-phone" name="phone" autocomplete="tel" inputmode="tel" maxlength="18" placeholder="010XXXXXXXX" dir="ltr" style="text-align:right" required>
           </div>
+          <input type="hidden" id="booking-type" name="type" value="طلب حجز إيجار">
           <div class="form-group">
-            <label for="booking-type">نوع الطلب *</label>
-            <select id="booking-type" name="type" required>
-              <option value="معاينة وحجز شقة مفروشة">معاينة وحجز شقة مفروشة</option>
-              <option value="تسجيل شقة تحت إدارة كيان سيتي (للملاك)">تسجيل شقة تحت إدارة كيان سيتي (للملاك)</option>
-              <option value="شراء واستثمار وحدات">شراء واستثمار وحدات</option>
-              <option value="سكن طلابي VIP">سكن طلابي VIP</option>
-            </select>
+            <label for="booking-apartment" id="booking-apartment-label">إيجار لأنهي شقة؟ *</label>
+            <input type="text" id="booking-apartment" name="apartment" maxlength="120" placeholder="اكتب اسم أو عنوان الشقة" required>
+          </div>
+          <div class="form-group" id="booking-appointment-group" hidden>
+            <label for="booking-appointment">حدد المعاد *</label>
+            <input type="datetime-local" id="booking-appointment" name="appointment">
           </div>
           <div class="form-group">
-            <label for="booking-notes">ملاحظات أو تفاصيل إضافية (اختياري)</label>
-            <input type="text" id="booking-notes" name="notes" maxlength="400" placeholder="اكتب أي استفسار أو موعد مفضل...">
+            <label for="booking-notes" id="booking-notes-label">ملاحظة (المعاد إمتى؟)</label>
+            <input type="text" id="booking-notes" name="notes" maxlength="400" placeholder="اكتب المعاد المناسب أو أي ملاحظة...">
           </div>
           <div class="form-error" id="booking-form-error" role="alert" aria-live="polite"></div>
           <button type="submit" id="booking-submit-btn" class="btn-primary" style="width:100%; justify-content:center; padding:14px; margin-top:10px;">إرسال طلب الحجز فوراً</button>
@@ -2739,6 +2703,50 @@ input[aria-invalid="true"]{border-color:#ef4444!important;outline:2px solid rgba
         </form>
       </div>
     </div>
+      <div class="management-box" style="margin-top:28px; padding:28px; border:1px solid rgba(212,175,55,0.25); border-radius:18px;">
+        <h4 style="font-size:1.4rem; color:#fff; margin-bottom:18px;">الإدارة</h4>
+        <div class="team-list">
+          <div class="team-member">
+            <div class="member-info">
+              <b>م. مصطفى طلعت</b>
+              <span>المدير التنفيذي لإدارة الأصول</span>
+            </div>
+            <div class="member-actions">
+              <a href="tel:01017006541" class="btn-sm call">اتصال</a>
+            </div>
+          </div>
+
+          <div class="team-member">
+            <div class="member-info">
+              <b>أ. أحمد ناصر</b>
+              <span>مدير العمليات وشؤون الملاك</span>
+            </div>
+            <div class="member-actions">
+              <a href="tel:01091048919" class="btn-sm call">اتصال</a>
+            </div>
+          </div>
+
+          <div class="team-member">
+            <div class="member-info">
+              <b>أ. عمرو جلال</b>
+              <span>مسؤول علاقات النزلاء والتعاقدات</span>
+            </div>
+            <div class="member-actions">
+              <a href="tel:01029105138" class="btn-sm call">اتصال</a>
+            </div>
+          </div>
+
+          <div class="team-member">
+            <div class="member-info">
+              <b>أ. عمر قاسم</b>
+              <span>مسؤول شؤون وتسكين الطلاب</span>
+            </div>
+            <div class="member-actions">
+              <a href="tel:01070451554" class="btn-sm call">اتصال</a>
+            </div>
+          </div>
+        </div>
+      </div>
   </div>
 </section>
 
