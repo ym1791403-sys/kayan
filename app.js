@@ -534,7 +534,10 @@ window.KAYAN_CONFIG = {
   async function refreshAdminState(user){
     if(!user){ isAdmin = false; return false; }
     try {
-      const token = await user.getIdTokenResult();
+      let token = await user.getIdTokenResult();
+      if(!(token.claims && token.claims.admin === true)){
+        try { token = await user.getIdTokenResult(true); } catch(e){}
+      }
       const email = (user.email || "").toLowerCase();
       const adminEmail = (CFG.ADMIN_EMAIL || "").toLowerCase();
       isAdmin = Boolean((token.claims && token.claims.admin === true) || (adminEmail && email === adminEmail && user.emailVerified === true));
@@ -671,7 +674,20 @@ window.KAYAN_CONFIG = {
 
   async function loadStudents(){
     if(!db) return;
-    STUDENTS = await fetchAll("students");
+    try {
+      const user = auth && auth.currentUser;
+      if(!user) throw new Error("no-auth");
+      const tok = await user.getIdToken(true);
+      const r = await fetch(FB.databaseURL.replace(/\/$/, "") + "/students.json?auth=" + encodeURIComponent(tok));
+      if(!r.ok) throw new Error("rest " + r.status);
+      const val = await r.json() || {};
+      STUDENTS = Object.keys(val).filter(id => val[id] && typeof val[id] === "object" && !Array.isArray(val[id]))
+        .map(id => { const row = Object.assign({}, val[id]); row.id = id; delete row.createdAt;
+          const mo = {}; if(row.months) Object.keys(row.months).forEach(k => { if(row.months[k] != null) mo[k] = row.months[k]; }); row.months = mo; return row; });
+    } catch(e){
+      console.warn("students REST load failed, SDK fallback", e);
+      STUDENTS = await fetchAll("students");
+    }
     setSnap("students", STUDENTS);
   }
 
@@ -2128,7 +2144,7 @@ window.KAYAN_CONFIG = {
       const targetPane = document.getElementById(targetId);
       if(targetPane) targetPane.style.display = "block";
       adminPageTitle.innerText = adminTitles[targetId] || "لوحة التحكم";
-      if(targetId === "admin-tab-students") renderStudentsTable();
+      if(targetId === "admin-tab-students"){ renderStudentsTable(); if(isAdmin && STUDENTS.length === 0){ loadStudents().then(renderStudentsTable).catch(e => console.error(e)); } }
       if(targetId === "admin-tab-journal") renderJournalTable();
       if(targetId === "admin-tab-units") renderAdminTable();
       if(targetId === "admin-tab-requests") renderRequestsTable();
