@@ -2789,7 +2789,7 @@ window.KAYAN_CONFIG = {
         id: reqId,
         orderNum: reqNum,
         name: name,
-        phone: phone,
+        phone: cleanPhoneDigits,
         type: type,
         notes: notes,
         status: "new",
@@ -2821,14 +2821,8 @@ window.KAYAN_CONFIG = {
         `🔢 رقم الطلب: #${reqNum}`
       );
 
-      const team1 = document.getElementById("wa-send-team-1");
-      const team2 = document.getElementById("wa-send-team-2");
-      const team3 = document.getElementById("wa-send-team-3");
-      const team4 = document.getElementById("wa-send-team-4");
-      if(team1) team1.href = `https://wa.me/201017006541?text=${encodedMsg}`;
-      if(team2) team2.href = `https://wa.me/201091048919?text=${encodedMsg}`;
-      if(team3) team3.href = `https://wa.me/201029105138?text=${encodedMsg}`;
-      if(team4) team4.href = `https://wa.me/201070451554?text=${encodedMsg}`;
+      const team1 = document.getElementById("wa-send-company");
+      if(team1) team1.href = `https://wa.me/201035418443?text=${encodedMsg}`;
 
       const reqIdEl = document.getElementById("success-req-id");
       if(reqIdEl) reqIdEl.textContent = `رقم الطلب: #${reqNum}`;
