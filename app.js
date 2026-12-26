@@ -628,9 +628,18 @@ window.KAYAN_CONFIG = {
   async function loadPublic(){
     if(!db) return;
     try {
+      const restProps = (async () => {
+        try {
+          const r = await fetch(FB.databaseURL.replace(/\/$/, "") + "/properties.json");
+          if(!r.ok) throw new Error("rest " + r.status);
+          const val = await r.json() || {};
+          return Object.keys(val).filter(id => /^[a-zA-Z0-9_-]{1,128}$/.test(id) && val[id] && typeof val[id] === "object" && !Array.isArray(val[id]))
+            .map(id => { const row = Object.assign({}, val[id]); row.id = id; delete row.createdAt; return row; });
+        } catch(e){ return fetchAll("properties"); }
+      })();
       const [props, ad] = await Promise.all([
-        fetchAll("properties"),
-        db.ref("settings/ad_banner").get()
+        restProps,
+        db.ref("settings/ad_banner").get().catch(() => ({ val: () => null }))
       ]);
       if(props && props.length > 0){
         const existingIds = new Set(props.map(p => p.id));
@@ -749,7 +758,7 @@ window.KAYAN_CONFIG = {
     );
     const grid = document.getElementById("properties-grid");
     if(!grid) return;
-    if(!loaded && db){ grid.innerHTML = '<div class="empty-state-box"><p style="color:var(--text-muted)">جاري تحميل الوحدات…</p></div>'; return; }
+    // الوحدات الافتراضية تظهر فوراً، وتتحدث من قاعدة البيانات أول ما توصل
     grid.innerHTML = "";
 
     if(filtered.length === 0){
