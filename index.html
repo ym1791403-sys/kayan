@@ -9,6 +9,10 @@
 <meta http-equiv="X-XSS-Protection" content="1; mode=block">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>كيان سيتي للتطوير العقاري وإدارة الأصول | Kayan City</title>
+<meta name="description" content="كيان سيتي للتطوير العقاري وإدارة الأصول في أسيوط: شقق للبيع، إدارة وتأجير وحدات، صيانة وتحصيل مالي وتقارير شهرية للملاك.">
+<meta name="robots" content="index,follow">
+<meta name="theme-color" content="#070d18">
+<link rel="canonical" href="https://kayan-weld.vercel.app/">
 
 <!-- ========================================== -->
 <!-- 1. الأيقونات (التاب و الموبايل) -->
@@ -28,6 +32,8 @@
 <meta property="og:image" content="https://kayan-weld.vercel.app/profile.jpg">
 <meta property="og:url" content="https://kayan-weld.vercel.app/">
 <meta property="og:type" content="website">
+<meta property="og:locale" content="ar_EG">
+<meta property="og:site_name" content="Kayan City">
 
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="كيان سيتي للتطوير العقاري">
@@ -2368,6 +2374,35 @@ button, a, input, select { touch-action: manipulation; }
   box-shadow: 0 8px 22px rgba(254, 44, 85, 0.35);
 }
 
+
+/* Inspection fixes: anchor offset, hero spacing, compact search, reduced motion */
+html{scroll-padding-top:104px}
+section[id],.stats-strip[id]{scroll-margin-top:104px}
+.hero-content{padding-top:118px;padding-bottom:72px}
+.hero-cards-box{position:relative;width:100%;min-height:min(660px,calc(100vh - 190px))}
+.hero-slide{padding-block:12px;align-items:flex-start}
+.hero-actions,.search-banner{align-self:stretch}
+.badge-tag{align-self:flex-start}
+.navbar .btn-primary{white-space:nowrap}
+.brand-text{white-space:nowrap}
+.search-banner{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;width:100%}
+.search-banner .search-submit{margin-top:14px;padding:10px 18px;white-space:nowrap;justify-content:center}
+.tab-btn[hidden]{display:none!important}
+.form-error{display:none;color:#fca5a5;font-size:.9rem;font-weight:700;margin-top:10px}
+.form-error.show{display:block}
+input[aria-invalid="true"]{border-color:#ef4444!important;outline:2px solid rgba(239,68,68,.25)}
+@media(max-width:640px){
+  .navbar{padding-inline:12px}.brand-text b{font-size:1rem}.navbar .btn-primary{padding:10px 14px;font-size:.9rem}
+  .hero-content{padding-top:104px;padding-bottom:88px}
+  .hero-cards-box{min-height:calc(100svh - 192px)}
+  .search-banner{grid-template-columns:1fr;gap:10px;padding:14px}
+  .search-banner .search-submit{width:100%;margin-top:2px}
+  .scene-badge-3d{display:none}
+}
+@media(prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
 </style>
 </head>
 <body>
@@ -2442,7 +2477,7 @@ button, a, input, select { touch-action: manipulation; }
           <!-- Quick Search -->
           <div class="search-banner">
             <div class="search-field">
-              <label>نوع العقار</label>
+              <label for="hero-search-cat">نوع العقار</label>
               <select id="hero-search-cat">
                 <option value="all">جميع الأنواع</option>
                 <option value="hotel">شقق فندقية راقية</option>
@@ -2451,14 +2486,20 @@ button, a, input, select { touch-action: manipulation; }
               </select>
             </div>
             <div class="search-field">
-              <label>الموقع</label>
-              <select>
-                <option>جامعة أسيوط الرئيسية</option>
-                <option>حي النميس الراقي</option>
-                <option>كورنيش النيل</option>
+              <label for="hero-search-location">الموقع</label>
+              <select id="hero-search-location">
+                <option value="">كل المواقع</option>
+                <option value="الجلاء">شارع الجلاء</option>
+                <option value="المطرانية">امتداد الكنيسة المطرانية</option>
+                <option value="تأمينات السيارات">تأمينات السيارات</option>
+                <option value="شهيب">شارع شهيب</option>
+                <option value="فاروق قديس">شارع فاروق قديس</option>
+                <option value="سيتي">تفرعات سيتي</option>
+                <option value="مصنع سيد">مصنع سيد</option>
+                <option value="مسجد التوبة">عند مسجد التوبة</option>
               </select>
             </div>
-            <a href="#properties" class="btn-primary" style="margin-top:14px; padding:10px 18px;">بحث الآن</a>
+            <button type="button" id="hero-search-btn" class="btn-primary search-submit">بحث الآن</button>
           </div>
         </div>
 
@@ -2482,7 +2523,7 @@ button, a, input, select { touch-action: manipulation; }
         <div class="hero-slide inactive" id="slide-3">
           <div class="badge-tag">إدارة أصول احترافية</div>
           <h2 class="hero-title">
-            عوائد استثمارية مضمونة <br>
+            عوائد استثمارية مدروسة <br>
             <span class="gold-accent">وعقود رقمية موثقة</span>
           </h2>
           <p class="hero-desc">
@@ -2659,29 +2700,29 @@ button, a, input, select { touch-action: manipulation; }
         <div style="font-size:0.95rem; color:#b7c7db; line-height:2;">
           <div><strong style="color:#fff">الخط الأرضي:</strong> <a href="tel:0882081777" style="color:var(--gold); text-decoration:none;">0882081777</a></div>
           <div><strong style="color:#fff">البريد الإلكتروني:</strong> <a href="mailto:citykayan3@gmail.com" style="color:var(--gold); text-decoration:none;">citykayan3@gmail.com</a></div>
-          <div><strong style="color:#fff">المقر الرئيسي:</strong> اسيوط_شارع المكتبات خلف كافتيريا دريم بلازا</div>
+          <div><strong style="color:#fff">المقر الرئيسي:</strong> أسيوط – شارع المكتبات خلف كافتيريا دريم بلازا</div>
         </div>
 </div>
 
       <!-- Quick Booking Form -->
       <div class="contact-form">
         <h4 style="font-size:1.4rem; color:#fff; margin-bottom:18px;">طلب حجز موعد معاينة أو استشارة</h4>
-        <form id="booking-request-form">
+        <form id="booking-request-form" novalidate>
           <!-- Honeypot anti-bot protection -->
           <div style="display:none !important; opacity:0; position:absolute; left:-9999px;" aria-hidden="true">
             <input type="text" name="booking_company_hp" id="booking-hp" tabindex="-1" autocomplete="off">
           </div>
           <div class="form-group">
-            <label>الاسم بالكامل *</label>
-            <input type="text" id="booking-name" placeholder="مثال: د. محمد أحمد" required>
+            <label for="booking-name">الاسم بالكامل *</label>
+            <input type="text" id="booking-name" name="name" autocomplete="name" minlength="2" maxlength="60" placeholder="مثال: د. محمد أحمد" required>
           </div>
           <div class="form-group">
-            <label>رقم الهاتف / الواتساب *</label>
-            <input type="tel" id="booking-phone" placeholder="010XXXXXXXX" dir="ltr" style="text-align:right" required>
+            <label for="booking-phone">رقم الهاتف / الواتساب *</label>
+            <input type="tel" id="booking-phone" name="phone" autocomplete="tel" inputmode="tel" maxlength="18" placeholder="010XXXXXXXX" dir="ltr" style="text-align:right" required>
           </div>
           <div class="form-group">
-            <label>نوع الطلب *</label>
-            <select id="booking-type">
+            <label for="booking-type">نوع الطلب *</label>
+            <select id="booking-type" name="type" required>
               <option value="معاينة وحجز شقة مفروشة">معاينة وحجز شقة مفروشة</option>
               <option value="تسجيل شقة تحت إدارة كيان سيتي (للملاك)">تسجيل شقة تحت إدارة كيان سيتي (للملاك)</option>
               <option value="شراء واستثمار وحدات">شراء واستثمار وحدات</option>
@@ -2689,9 +2730,10 @@ button, a, input, select { touch-action: manipulation; }
             </select>
           </div>
           <div class="form-group">
-            <label>ملاحظات أو تفاصيل إضافية (اختياري)</label>
-            <input type="text" id="booking-notes" placeholder="اكتب أي استفسار أو موعد مفضل...">
+            <label for="booking-notes">ملاحظات أو تفاصيل إضافية (اختياري)</label>
+            <input type="text" id="booking-notes" name="notes" maxlength="400" placeholder="اكتب أي استفسار أو موعد مفضل...">
           </div>
+          <div class="form-error" id="booking-form-error" role="alert" aria-live="polite"></div>
           <button type="submit" id="booking-submit-btn" class="btn-primary" style="width:100%; justify-content:center; padding:14px; margin-top:10px;">إرسال طلب الحجز فوراً</button>
           <p class="form-legal-hint">بإرسالك للطلب، أنت توافق على <a href="terms.html" target="_blank">الشروط والأحكام</a> و <a href="privacy.html" target="_blank">سياسة الخصوصية</a></p>
         </form>
@@ -2790,9 +2832,9 @@ button, a, input, select { touch-action: manipulation; }
       <div class="footer-col">
         <h4>أنواع الوحدات</h4>
         <ul>
-          <li><a href="#properties">أجنحة الطلاب VIP</a></li>
-          <li><a href="#properties">شقق النيل الفندقية</a></li>
-          <li><a href="#properties">شقق عائلية وبنتهاوس</a></li>
+          <li><a href="#properties" data-category-link="student">أجنحة الطلاب VIP</a></li>
+          <li><a href="#properties" data-category-link="hotel">شقق النيل الفندقية</a></li>
+          <li><a href="#properties" data-category-link="family">شقق عائلية وبنتهاوس</a></li>
         </ul>
       </div>
 
@@ -2820,14 +2862,7 @@ button, a, input, select { touch-action: manipulation; }
   </div>
 </footer>
 
-<!-- Discreet Hidden Lock Icon (علامة قفل صغيرة ومخفية تماماً عن الزوار العاديين) -->
-<button class="discreet-lock-btn" id="floating-admin-trigger" aria-label="CP">
-  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-    <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-  </svg>
-</button>
-
+<!-- Admin access is intentionally not linked publicly; use #admin -->
 <!-- Passcode Modal Prompt -->
 <div class="admin-passcode-modal" id="admin-passcode-modal">
   <div class="passcode-card">
