@@ -332,6 +332,9 @@ window.KAYAN_CONFIG = {
   function loadThree(){
     const sc = document.createElement("script");
     sc.src = "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js";
+    sc.integrity = "sha384-CI3ELBVUz9XQO+97x6nwMDPosPR5XvsxW2ua7N1Xeygeh1IxtgqtCkGfQY9WWdHu";
+    sc.crossOrigin = "anonymous";
+    sc.referrerPolicy = "no-referrer";
     sc.onload = init3D;
     document.head.appendChild(sc);
   }
@@ -487,6 +490,12 @@ window.KAYAN_CONFIG = {
     }[c] || c));
   }
 
+  function csvCell(v){
+    let text = String(v == null ? "" : v);
+    if(/^[\s]*[=+\-@\t\r]/.test(text)) text = "'" + text;
+    return '"' + text.replace(/"/g, '""') + '"';
+  }
+
   // تعقيم وفحص المدخلات لمنع ثغرات XSS وحقن الأكواد والوسوم
   function sanitizeInput(str, maxLen){
     if(str == null) return "";
@@ -506,17 +515,17 @@ window.KAYAN_CONFIG = {
   function safeUrl(u){
     if(!u || typeof u !== "string") return "";
     const trimmed = u.trim();
-    if(/^https?:\/\//i.test(trimmed)) return trimmed;
-    if(/^data:image\/(png|jpe?g|gif|webp|svg\+xml);base64,/i.test(trimmed)) return trimmed;
+    if(/^https:\/\//i.test(trimmed)) return trimmed;
+    if(/^data:image\/(png|jpe?g|gif|webp);base64,/i.test(trimmed)) return trimmed;
     return "";
   }
 
   function safeImg(url){
     if(!url || typeof url !== "string") return PH;
     const trimmed = url.trim();
-    if(trimmed.startsWith("data:image/")) return trimmed;
-    if(/^https?:\/\//i.test(trimmed)) return trimmed;
-    if(/^[a-zA-Z0-9_\-\.\/]+\.(png|jpe?g|webp|gif|svg)$/i.test(trimmed)) return trimmed;
+    if(/^data:image\/(png|jpe?g|webp|gif);base64,/i.test(trimmed)) return trimmed;
+    if(/^https:\/\//i.test(trimmed)) return trimmed;
+    if(/^[a-zA-Z0-9_\-\.\/]+\.(png|jpe?g|webp|gif)$/i.test(trimmed) && !trimmed.includes("..")) return trimmed;
     return PH;
   }
 
@@ -528,7 +537,7 @@ window.KAYAN_CONFIG = {
       const token = await user.getIdTokenResult();
       const email = (user.email || "").toLowerCase();
       const adminEmail = (CFG.ADMIN_EMAIL || "").toLowerCase();
-      isAdmin = Boolean(token.claims && token.claims.admin === true || (adminEmail && email === adminEmail));
+      isAdmin = Boolean((token.claims && token.claims.admin === true) || (adminEmail && email === adminEmail && user.emailVerified === true));
     } catch(e) {
       console.warn("Unable to verify administrator authorization", e);
       isAdmin = false;
@@ -541,7 +550,7 @@ window.KAYAN_CONFIG = {
     const val = snapshot.val() || {};
     created[table] = new Map();
     const rows = Object.keys(val).map(id => {
-      if(!val[id] || typeof val[id] !== "object") return null;
+      if(!/^[a-zA-Z0-9_-]{1,128}$/.test(id) || !val[id] || typeof val[id] !== "object" || Array.isArray(val[id])) return null;
       const r = Object.assign({}, val[id]);
       r.id = id;
       if(table === "students"){
@@ -567,6 +576,7 @@ window.KAYAN_CONFIG = {
 
   // يقارن القائمة الحالية بآخر نسخة محفوظة ويرسل الفروقات فقط (إضافة/تعديل/حذف)
   function syncTable(table, list){
+    if(!isAdmin) return;
     const snap = snaps[table], keep = new Set(), up = [], del = [];
     list.forEach(it => {
       keep.add(it.id);
@@ -601,6 +611,7 @@ window.KAYAN_CONFIG = {
   function saveProps(p){ PROPS = p; syncTable("properties", p); }
   function getAd(){ return AD || EMPTY_AD; }
   function saveAd(a){
+    if(!isAdmin) return;
     AD = a;
     try { localStorage.setItem("kayan_ad_banner", JSON.stringify(a)); } catch(e){}
     renderPublicAd();
@@ -868,7 +879,7 @@ window.KAYAN_CONFIG = {
       else if(p.status === "reserved") res++;
       else if(p.status === "sold") sold++;
 
-      const num = parseInt(p.price.replace(/[^\d]/g, "")) || 0;
+      const num = parseInt(String(p.price || "").replace(/[^\d]/g, "")) || 0;
       totalVal += num;
       if(p.status === "sold" || p.status === "reserved") soldVal += num;
 
@@ -989,7 +1000,7 @@ window.KAYAN_CONFIG = {
   // ===== رفع صورة الشقة من الجهاز (ضغط تلقائي ثم حفظ داخل قاعدة البيانات) =====
   function okImg(u){
     u = String(u || "").trim();
-    return /^(https?:\/\/|data:image\/(png|jpe?g|gif|webp);)/i.test(u) ? u : "";
+    return /^(https:\/\/|data:image\/(png|jpe?g|webp|gif);base64,)/i.test(u) ? u : "";
   }
 
   function setPropImage(v){
@@ -1067,8 +1078,9 @@ window.KAYAN_CONFIG = {
     if(vimeoMatch && vimeoMatch[3]){
       return { type: "iframe", src: `https://player.vimeo.com/video/${vimeoMatch[3]}?autoplay=1` };
     }
-    // 4. Direct video URL / MP4 / WebM / Blob
-    return { type: "html5", src: u };
+    // 4. Direct video URL: HTTPS or an inline video data URL only.
+    if(/^https:\/\//i.test(u) || /^data:video\/(mp4|webm|ogg);base64,/i.test(u)) return { type: "html5", src: u };
+    return { type: "html5", src: "" };
   }
 
   function setPropVideo(v){
@@ -1187,6 +1199,11 @@ window.KAYAN_CONFIG = {
   document.getElementById("form-prop-video-file")?.addEventListener("change", async (e) => {
     const file = e.target.files && e.target.files[0];
     if(!file) return;
+    if(!/^video\/(mp4|webm|quicktime)$/i.test(file.type || "") || file.size > 100 * 1024 * 1024){
+      showToast("⚠️ الفيديو لازم يكون MP4 أو WebM أو MOV وبحد أقصى 100 ميجا");
+      e.target.value = "";
+      return;
+    }
     const msgEl = document.getElementById("form-prop-video-msg");
     const showMsg = (html) => {
       if(!msgEl) return;
@@ -1285,7 +1302,9 @@ window.KAYAN_CONFIG = {
       ifr.style.height = "400px";
       ifr.style.border = "none";
       ifr.setAttribute("allowfullscreen", "true");
-      ifr.setAttribute("allow", "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture");
+      ifr.setAttribute("allow", "accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture");
+      ifr.setAttribute("sandbox", "allow-scripts allow-same-origin allow-presentation");
+      ifr.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
       container.appendChild(ifr);
     } else {
       const vid = document.createElement("video");
@@ -1743,18 +1762,18 @@ window.KAYAN_CONFIG = {
     list.forEach((st, i) => {
       const row = [
         i + 1,
-        `"${(st.name||'').replace(/"/g, '""')}"`,
-        `"${(st.phone||'').replace(/"/g, '""')}"`,
-        `"${(st.city||'').replace(/"/g, '""')}"`,
-        `"${(st.college||'').replace(/"/g, '""')}"`,
-        `"${(st.building||'').replace(/"/g, '""')}"`,
-        `"${(st.apartment||'').replace(/"/g, '""')}"`,
-        `"${(st.address||'').replace(/"/g, '""')}"`,
-        `"${(st.owner||'').replace(/"/g, '""')}"`,
-        `"${(st.supervisor||'').replace(/"/g, '""')}"`,
+        csvCell(st.name || ''),
+        csvCell(st.phone || ''),
+        csvCell(st.city || ''),
+        csvCell(st.college || ''),
+        csvCell(st.building || ''),
+        csvCell(st.apartment || ''),
+        csvCell(st.address || ''),
+        csvCell(st.owner || ''),
+        csvCell(st.supervisor || ''),
         parseNum(st.rent),
         parseNum(st.insurance),
-        `"${(st.notes||'').replace(/"/g, '""')}"`,
+        csvCell(st.notes || ''),
         st.months && st.months["10"] ? "مدفوع" : "متبقي",
         st.months && st.months["11"] ? "مدفوع" : "متبقي",
         st.months && st.months["12"] ? "مدفوع" : "متبقي",
@@ -2071,7 +2090,7 @@ window.KAYAN_CONFIG = {
         return "تعذر الدخول (" + (c || "خطأ غير معروف") + ")";
       };
       try {
-        await auth.signInWithEmailAndPassword(CFG.ADMIN_EMAIL, pass);
+        await auth.setPersistence(firebase.auth.Auth.Persistence.SESSION); await auth.signInWithEmailAndPassword(CFG.ADMIN_EMAIL, pass);
       } catch(err){
         btn.disabled = false;
         recordFailedLogin();
@@ -2155,7 +2174,7 @@ window.KAYAN_CONFIG = {
         if(auth.currentUser){
           await auth.currentUser.reauthenticateWithCredential(cred);
         } else {
-          await auth.signInWithEmailAndPassword(CFG.ADMIN_EMAIL, pass);
+          await auth.setPersistence(firebase.auth.Auth.Persistence.SESSION); await auth.signInWithEmailAndPassword(CFG.ADMIN_EMAIL, pass);
         }
 
         deleteModalSubmit.disabled = false;
@@ -2202,7 +2221,9 @@ window.KAYAN_CONFIG = {
   // Lock and logout
   if(logoutPanelBtn){
     logoutPanelBtn.addEventListener("click", () => {
-      isAdmin = false; STUDENTS = []; snaps.students = new Map(); if(auth) auth.signOut();
+      isAdmin = false; STUDENTS = []; REQUESTS = []; snaps.students = new Map(); snaps.requests = new Map();
+      ["kayan_journal_backup","kayan_multi_sheets_backup","kayan_clients_list"].forEach(k => { try { localStorage.removeItem(k); } catch(e){} });
+      if(auth) auth.signOut();
       closeDashboard();
       showToast("تم قفل لوحة التحكم بنجاح.");
     });
@@ -2313,7 +2334,7 @@ window.KAYAN_CONFIG = {
       const tr = document.createElement("tr");
       const cleanPhone = (req.phone || "").replace(/[^\d]/g, "");
       const waPhone = cleanPhone.startsWith("0") ? "2" + cleanPhone : cleanPhone;
-      const status = req.status || "new";
+      const status = ["new","contacted","booked","cancelled"].includes(req.status) ? req.status : "new";
       const reqNum = req.orderNum || (req.id && /^req_\d+$/.test(req.id) ? req.id.replace("req_", "") : (idx + 1));
       const encodedMsg = buildRequestWhatsAppText(req, idx);
       const reqDate = req.createdAt || (created["requests"] ? created["requests"].get(req.id) : null);
@@ -2675,6 +2696,7 @@ window.KAYAN_CONFIG = {
   }
 
   async function loadJournal(){
+    if(!isAdmin) return;
     excelRows = [];
     if(db){
       try {
@@ -2743,6 +2765,7 @@ window.KAYAN_CONFIG = {
   }
 
   function persistJournalLocal(){
+    if(!isAdmin) return;
     try {
       localStorage.setItem("kayan_journal_backup", JSON.stringify(excelRows));
     } catch(e){}
@@ -2760,6 +2783,7 @@ window.KAYAN_CONFIG = {
   }
 
   async function saveExcelData(showToastMsg = false){
+    if(!isAdmin) return;
     if(excelSheets[currentSheetKey]){
       excelSheets[currentSheetKey].rows = excelRows;
     }
@@ -3110,15 +3134,15 @@ window.KAYAN_CONFIG = {
       }
       const headers = ["رقم الحركه", "التاريخ", "نوع الحركه", "اسم الحركه", "المنطقه", "اسم العميل", "تفاصيل الحركه", "المبلغ", "العموله"];
       const lines = activeRows.map(r => [
-        `"${String(r.ref || "").replace(/"/g, '""')}"`,
-        `"${String(r.date || "").replace(/"/g, '""')}"`,
-        `"${String(r.type || "").replace(/"/g, '""')}"`,
-        `"${String(r.name || "").replace(/"/g, '""')}"`,
-        `"${String(r.region || "").replace(/"/g, '""')}"`,
-        `"${String(r.client || "").replace(/"/g, '""')}"`,
-        `"${String(r.details || "").replace(/"/g, '""')}"`,
-        `"${r.amount || 0}"`,
-        `"${r.commission || 0}"`
+        csvCell(r.ref || ""),
+        csvCell(r.date || ""),
+        csvCell(r.type || ""),
+        csvCell(r.name || ""),
+        csvCell(r.region || ""),
+        csvCell(r.client || ""),
+        csvCell(r.details || ""),
+        csvCell(r.amount || 0),
+        csvCell(r.commission || 0)
       ]);
 
       const csvText = "\uFEFF" + [headers.join(","), ...lines.map(l => l.join(","))].join("\r\n");
@@ -3175,6 +3199,7 @@ window.KAYAN_CONFIG = {
 
   // تحميل الشيتات المتعددة وعزلها تماماً
   function initMultiSheets(initialJournalRows){
+    if(!isAdmin) return;
     excelSheets["journal"] = {
       id: "journal",
       title: "دفتر اليوميه",
@@ -3188,7 +3213,7 @@ window.KAYAN_CONFIG = {
         const parsed = JSON.parse(stored);
         if(parsed && typeof parsed === "object"){
           Object.keys(parsed).forEach(k => {
-            if(k !== "journal" && parsed[k] && Array.isArray(parsed[k].rows)){
+            if(/^[a-zA-Z0-9_-]{1,64}$/.test(k) && k !== "journal" && k !== "__proto__" && k !== "constructor" && k !== "prototype" && parsed[k] && Array.isArray(parsed[k].rows)){
               excelSheets[k] = parsed[k];
             }
           });
@@ -3211,6 +3236,7 @@ window.KAYAN_CONFIG = {
 
   // حفظ جميع الشيتات المنفصلة
   function persistAllSheets(){
+    if(!isAdmin) return;
     try {
       localStorage.setItem("kayan_multi_sheets_backup", JSON.stringify(excelSheets));
       localStorage.setItem("kayan_clients_list", JSON.stringify(savedClientList));
@@ -3590,7 +3616,7 @@ window.KAYAN_CONFIG = {
     csv += "م,التاريخ,نوع الصرف,الاسم والبيان,تفاصيل الحركة,المنطقة,المبلغ (ج.م),النوع\n";
 
     data.movements.forEach((m, idx) => {
-      csv += `"${idx + 1}","${m.date}","${m.type}","${m.name}","${m.details}","${m.region}","${m.amount}","${m.isPayment ? 'سداد' : 'مصروف'}"\n`;
+      csv += [idx + 1, m.date, m.type, m.name, m.details, m.region, m.amount, m.isPayment ? "سداد" : "مصروف"].map(csvCell).join(",") + "\n";
     });
 
     csv += `\n,"إجمالي المصروفات",,"${data.totalExpenses}",,"إجمالي المسدد","${data.totalPaid}","الصافي المطلوب: ${data.netBalance}"\n`;
@@ -3598,7 +3624,7 @@ window.KAYAN_CONFIG = {
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
-    link.download = `كشف_حساب_${data.clientName}_${Date.now()}.csv`;
+    link.download = `كشف_حساب_${String(data.clientName || "عميل").replace(/[^\p{L}\p{N}_-]+/gu, "_")}_${Date.now()}.csv`;
     link.click();
     showToast(`تم تصدير كشف حساب (${data.clientName}) إلى ملف Excel بنجاح 📥`);
   }
