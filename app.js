@@ -1066,6 +1066,37 @@ window.KAYAN_CONFIG = {
 
   const RTDB_VIDEO_PREFIX = "rtdb-video:";
   const RTDB_VIDEO_MAX_BYTES = 10 * 1024 * 1024;
+  // Supabase Storage لفيديوهات الشقق (مفتاح publishable عام، الرفع محمي بسياسات الـ bucket)
+  const SUPABASE_URL = "https://aukgffncivmphxfnocej.supabase.co";
+  const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_hN6I63wsMsckjbOmDnx6eQ_gZSQB-rO";
+  const SUPABASE_VIDEO_BUCKET = "kayan-videos";
+  const SUPABASE_VIDEO_MAX_BYTES = 50 * 1024 * 1024;
+  function uploadVideoToSupabase(file, onProgress){
+    return new Promise((resolve, reject) => {
+      if(!isAdmin) return reject(new Error("admin-required"));
+      if(file.size > SUPABASE_VIDEO_MAX_BYTES) return reject(new Error("video-too-large"));
+      const ext = /webm/i.test(file.type || "") ? "webm" : "mp4";
+      const path = "apartments/" + Date.now() + "_" + Math.random().toString(36).slice(2, 10) + "." + ext;
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", SUPABASE_URL + "/storage/v1/object/" + SUPABASE_VIDEO_BUCKET + "/" + path);
+      xhr.setRequestHeader("apikey", SUPABASE_PUBLISHABLE_KEY);
+      xhr.setRequestHeader("Authorization", "Bearer " + SUPABASE_PUBLISHABLE_KEY);
+      xhr.setRequestHeader("Content-Type", file.type || "video/mp4");
+      xhr.setRequestHeader("x-upsert", "false");
+      xhr.upload.onprogress = (ev) => {
+        if(onProgress && ev.lengthComputable) onProgress(Math.round(ev.loaded / ev.total * 100));
+      };
+      xhr.onload = () => {
+        if(xhr.status >= 200 && xhr.status < 300){
+          resolve(SUPABASE_URL + "/storage/v1/object/public/" + SUPABASE_VIDEO_BUCKET + "/" + path);
+        } else {
+          reject(new Error("supabase-upload-" + xhr.status));
+        }
+      };
+      xhr.onerror = () => reject(new Error("supabase-upload-network"));
+      xhr.send(file);
+    });
+  }
   const rtdbVideoUrlCache = new Map();
   function rtdbVideoId(v){
     v = String(v || "").trim();
@@ -1288,8 +1319,8 @@ window.KAYAN_CONFIG = {
   document.getElementById("form-prop-video-file")?.addEventListener("change", async (e) => {
     const file = e.target.files && e.target.files[0];
     if(!file) return;
-    if(!/^video\/(mp4|webm|quicktime)$/i.test(file.type || "") || file.size > 100 * 1024 * 1024){
-      showToast("⚠️ الفيديو لازم يكون MP4 أو WebM أو MOV وبحد أقصى 100 ميجا");
+    if(!/^video\/(mp4|webm)$/i.test(file.type || "") || file.size > SUPABASE_VIDEO_MAX_BYTES){
+      showToast("⚠️ الفيديو لازم يكون MP4 أو WebM وبحد أقصى 50 ميجا");
       e.target.value = "";
       return;
     }
@@ -1308,7 +1339,21 @@ window.KAYAN_CONFIG = {
       </div>
     `);
 
-    // 1. محاولة الرفع السحابي (إذا كانت الخدمة مفعلة في المشروع)
+    // 1. الرفع على Supabase Storage (لحد 50 ميجا)
+    try {
+      const url = await uploadVideoToSupabase(file, (pct) => {
+        const el = document.getElementById("prop-upload-pct");
+        if(el) el.textContent = pct + "%";
+      });
+      setPropVideo(url);
+      showMsg(`<div style="color:#10b981; font-weight:bold; margin-top:4px;">✓ تم رفع الفيديو (${sizeMB} ميجا). احفظ الشقة عشان يظهر في الكارت 🎥</div>`);
+      showToast("تم رفع الفيديو بنجاح! 🎥");
+      return;
+    } catch(err){
+      console.warn("Supabase video upload failed, falling back to Firebase:", err);
+    }
+
+    // 2. محاولة الرفع السحابي (إذا كانت الخدمة مفعلة في المشروع)
     try {
       const url = await uploadFileToFirebaseStorage(file, (pct) => {
         const el = document.getElementById("prop-upload-pct");
@@ -1326,7 +1371,7 @@ window.KAYAN_CONFIG = {
       console.warn("Storage upload not available, processing direct file attach:", err);
     }
 
-    // 2. Firebase Storage غير مفعّل: الرفع المباشر على قاعدة البيانات الحالية
+    // 3. Firebase Storage غير مفعّل: الرفع المباشر على قاعدة البيانات الحالية
     if(file.size <= RTDB_VIDEO_MAX_BYTES){
       try {
         const ref = await uploadVideoToRtdb(file, (pct) => {
@@ -1347,11 +1392,11 @@ window.KAYAN_CONFIG = {
     if(fileIn) fileIn.value = "";
     showMsg(`
       <div style="background:rgba(245, 158, 11, 0.12); border:1px solid rgba(245, 158, 11, 0.45); border-radius:10px; padding:14px; margin-top:8px; text-align:right; line-height:1.75; color:#fff;">
-        <div style="font-weight:700; color:#fbbf24;">⚠️ الرفع المباشر من الموقع لحد 10 ميجا بس</div>
-        <div style="font-size:0.84rem; color:#cbd5e1;">الفيديو ده ${sizeMB} ميجا. صغّره لحد 10 ميجا وارفعه من هنا، أو الصق رابط YouTube / Google Drive في خانة الرابط وهيشتغل بأي حجم.</div>
+        <div style="font-weight:700; color:#fbbf24;">⚠️ الرفع المباشر من الموقع لحد 50 ميجا</div>
+        <div style="font-size:0.84rem; color:#cbd5e1;">الفيديو ده ${sizeMB} ميجا. صغّره لحد 50 ميجا وارفعه من هنا، أو الصق رابط YouTube / Google Drive في خانة الرابط وهيشتغل بأي حجم.</div>
       </div>
     `);
-    showToast("⚠️ الفيديو أكبر من 10 ميجا للرفع المباشر");
+    showToast("⚠️ تعذّر رفع الفيديو، جرّب تاني أو الصق رابط");
   });
 
   document.getElementById("form-prop-video-url")?.addEventListener("input", (e) => {
