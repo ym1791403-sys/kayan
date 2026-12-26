@@ -779,7 +779,9 @@ window.KAYAN_CONFIG = {
 
       card.innerHTML = `
         <div class="card-img-wrap">
-          <img src="${esc(safeImg(p.image))}" alt="${esc(p.title)}" loading="lazy" decoding="async">
+          ${(p.video && safeImg(p.image) === PH)
+            ? `<button type="button" data-video-prop-id="${esc(p.id)}" title="مشاهدة فيديو الشقة" style="width:100%;height:100%;min-height:210px;border:0;cursor:pointer;background:linear-gradient(135deg,#0d172a,#1e293b);color:var(--gold);font-family:inherit;font-size:1rem;font-weight:700;">🎥<br>شاهد فيديو الشقة</button>`
+            : `<img src="${esc(safeImg(p.image))}" alt="${esc(p.title)}" loading="lazy" decoding="async">`}
           ${isSold ? '<div class="sold-ribbon">تم البيع</div>' : ''}
           <div class="card-badge ${isSold ? 'sold' : (isReserved ? 'reserved' : '')}">
             ${isSold ? 'تم البيع / Sold Out' : (isReserved ? 'محجوز مؤقتاً' : esc(p.badge || 'متاح للحجز'))}
@@ -959,6 +961,7 @@ window.KAYAN_CONFIG = {
       let props = getProps();
       props = props.filter(p => p.id !== id);
       saveProps(props);
+      if(prop && prop.video) deleteRtdbVideo(prop.video);
       renderAdminTable();
       renderPublicProperties();
       showToast("تم حذف الشقة بنجاح بعد التحقق من كلمة السر!");
@@ -1060,9 +1063,85 @@ window.KAYAN_CONFIG = {
   document.getElementById("form-prop-image-clear").addEventListener("click", () => setPropImage(""));
 
   // ===== إدارة وفحص وعرض فيديو الشقة =====
+
+  const RTDB_VIDEO_PREFIX = "rtdb-video:";
+  const RTDB_VIDEO_MAX_BYTES = 10 * 1024 * 1024;
+  const rtdbVideoUrlCache = new Map();
+  function rtdbVideoId(v){
+    v = String(v || "").trim();
+    if(!v.startsWith(RTDB_VIDEO_PREFIX)) return "";
+    const id = v.slice(RTDB_VIDEO_PREFIX.length);
+    return /^[a-zA-Z0-9_-]{8,80}$/.test(id) ? id : "";
+  }
+  function bytesToBase64(bytes){
+    let bin = "";
+    const step = 0x8000;
+    for(let i = 0; i < bytes.length; i += step){
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + step));
+    }
+    return btoa(bin);
+  }
+  async function uploadVideoToRtdb(file, onProgress){
+    if(!db || !isAdmin) throw new Error("admin-required");
+    if(file.size > RTDB_VIDEO_MAX_BYTES) throw new Error("video-too-large");
+    const id = "vid_" + Date.now() + "_" + Math.random().toString(36).slice(2, 10);
+    const buf = new Uint8Array(await file.arrayBuffer());
+    const chunkBytes = 180 * 1024;
+    const chunkCount = Math.ceil(buf.length / chunkBytes);
+    const base = "property_videos/" + id;
+    try {
+      const batchSize = 8;
+      for(let start = 0; start < chunkCount; start += batchSize){
+        const updates = {};
+        for(let i = start; i < Math.min(start + batchSize, chunkCount); i++){
+          updates[base + "/chunks/" + i] = bytesToBase64(buf.subarray(i * chunkBytes, (i + 1) * chunkBytes));
+        }
+        await db.ref().update(updates);
+        if(onProgress) onProgress(Math.round(Math.min(start + batchSize, chunkCount) / chunkCount * 100));
+      }
+      await db.ref(base).update({
+        mime: file.type || "video/mp4",
+        size: file.size,
+        chunkCount: chunkCount,
+        createdAt: Date.now()
+      });
+    } catch(err){
+      try { await db.ref(base).remove(); } catch(e){}
+      throw err;
+    }
+    return RTDB_VIDEO_PREFIX + id;
+  }
+  async function loadRtdbVideoUrl(v){
+    const id = rtdbVideoId(v);
+    if(!id || !db) throw new Error("video-not-found");
+    if(rtdbVideoUrlCache.has(id)) return rtdbVideoUrlCache.get(id);
+    const snap = await db.ref("property_videos/" + id).get();
+    const data = snap.val();
+    if(!data || !data.chunks || !data.chunkCount) throw new Error("video-not-found");
+    const parts = [];
+    for(let i = 0; i < data.chunkCount; i++){
+      const b64 = data.chunks[i] || data.chunks[String(i)];
+      if(!b64) throw new Error("video-incomplete");
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for(let j = 0; j < bin.length; j++) bytes[j] = bin.charCodeAt(j);
+      parts.push(bytes);
+    }
+    const url = URL.createObjectURL(new Blob(parts, { type: data.mime || "video/mp4" }));
+    rtdbVideoUrlCache.set(id, url);
+    return url;
+  }
+  async function deleteRtdbVideo(v){
+    const id = rtdbVideoId(v);
+    if(!id || !db || !isAdmin) return;
+    if(rtdbVideoUrlCache.has(id)){ URL.revokeObjectURL(rtdbVideoUrlCache.get(id)); rtdbVideoUrlCache.delete(id); }
+    try { await db.ref("property_videos/" + id).remove(); } catch(e){ console.warn("video cleanup failed", e); }
+  }
+
   function parseVideoSource(rawUrl){
     if(!rawUrl || typeof rawUrl !== "string") return { type: "html5", src: "" };
     const u = rawUrl.trim();
+    if(rtdbVideoId(u)) return { type: "rtdb", src: u };
     // 1. YouTube (Watch, Share, Shorts, Embed)
     const ytMatch = u.match(/(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/|youtube\.com\/shorts\/)([^"&?\/\s]{11})/i);
     if(ytMatch && ytMatch[1]){
@@ -1084,7 +1163,7 @@ window.KAYAN_CONFIG = {
     return { type: "html5", src: "" };
   }
 
-  function setPropVideo(v){
+  function setPropVideo(v, previewSrc){
     v = (v || "").trim();
     const hiddenIn = document.getElementById("form-prop-video");
     const urlIn = document.getElementById("form-prop-video-url");
@@ -1096,7 +1175,7 @@ window.KAYAN_CONFIG = {
 
     if(hiddenIn) hiddenIn.value = v;
     if(urlIn && urlIn !== document.activeElement) {
-      urlIn.value = (v && !/^data:/i.test(v)) ? v : "";
+      urlIn.value = (v && !/^data:/i.test(v) && !rtdbVideoId(v)) ? v : "";
     }
 
     if(v){
@@ -1108,7 +1187,16 @@ window.KAYAN_CONFIG = {
         if(ifrPrev){ ifrPrev.src = parsed.src; ifrPrev.style.display = "block"; }
       } else {
         if(ifrPrev){ ifrPrev.removeAttribute("src"); ifrPrev.style.display = "none"; }
-        if(vidPrev){ vidPrev.src = parsed.src; vidPrev.style.display = "block"; }
+        if(vidPrev){
+          vidPrev.style.display = "block";
+          if(previewSrc){ vidPrev.src = previewSrc; }
+          else if(parsed.type === "rtdb"){
+            vidPrev.removeAttribute("src");
+            loadRtdbVideoUrl(v).then(url => {
+              if(hiddenIn && hiddenIn.value === v) vidPrev.src = url;
+            }).catch(() => showToast("⚠️ تعذر تحميل معاينة الفيديو"));
+          } else { vidPrev.src = parsed.src; }
+        }
       }
     } else {
       if(clearBtn) clearBtn.style.display = "none";
@@ -1238,28 +1326,32 @@ window.KAYAN_CONFIG = {
       console.warn("Storage upload not available, processing direct file attach:", err);
     }
 
-    // 2. إذا كانت خدمة Storage غير مفعلة في Firebase Console
+    // 2. Firebase Storage غير مفعّل: الرفع المباشر على قاعدة البيانات الحالية
+    if(file.size <= RTDB_VIDEO_MAX_BYTES){
+      try {
+        const ref = await uploadVideoToRtdb(file, (pct) => {
+          const el = document.getElementById("prop-upload-pct");
+          if(el) el.textContent = pct + "%";
+        });
+        setPropVideo(ref, URL.createObjectURL(file));
+        showMsg(`<div style="color:#10b981; font-weight:bold; margin-top:4px;">✓ تم رفع الفيديو من الموقع (${sizeMB} ميجا). احفظ الشقة عشان يظهر في الكارت 🎥</div>`);
+        showToast("تم رفع الفيديو بنجاح! 🎥");
+        return;
+      } catch(err){
+        console.warn("RTDB video upload failed:", err);
+      }
+    }
+
     setPropVideo("");
     const fileIn = document.getElementById("form-prop-video-file");
     if(fileIn) fileIn.value = "";
-
     showMsg(`
       <div style="background:rgba(245, 158, 11, 0.12); border:1px solid rgba(245, 158, 11, 0.45); border-radius:10px; padding:14px; margin-top:8px; text-align:right; line-height:1.75; color:#fff;">
-        <div style="font-weight:700; color:#fbbf24; font-size:0.95rem; margin-bottom:6px;">
-          ⚠️ قاعدة البيانات مخصصة لبيانات الشقق والروابط، وحجم فيديوهات الموبايل يتجاوز الحد المسموح لقاعدة البيانات
-        </div>
-        <div style="font-size:0.84rem; color:#cbd5e1; margin-bottom:8px;">
-          لتشغيل الفيديو بجودة 4K وبدون أي بطء للموقع أو خطأ في الحفظ، اختر إحدى الطرق:
-        </div>
-        <div style="font-size:0.83rem; color:#e2e8f0; line-height:1.8;">
-          🎥 <b>الطريقة الأسرع والأفضل (تعمل فوراً بأعلى جودة):</b><br>
-          ارفع الفيديو على <b>YouTube</b> (يمكنك ضبطه "غير مدرج") أو <b>Google Drive</b> والصق الرابط في خانة الرابط أعلاه وسيعمل فوراً بجودة فائقة وبأي مساحة!
-          <br><br>
-          💬 <b>أو أرسل الفيديو لي في الشات هنا:</b> وسأقوم بربطه بالشقة فوراً وبدون أي عناء منك!
-        </div>
+        <div style="font-weight:700; color:#fbbf24;">⚠️ الرفع المباشر من الموقع لحد 10 ميجا بس</div>
+        <div style="font-size:0.84rem; color:#cbd5e1;">الفيديو ده ${sizeMB} ميجا. صغّره لحد 10 ميجا وارفعه من هنا، أو الصق رابط YouTube / Google Drive في خانة الرابط وهيشتغل بأي حجم.</div>
       </div>
     `);
-    showToast("يرجى استخدام رابط YouTube أو Google Drive لتشغيل الفيديو بأعلى جودة");
+    showToast("⚠️ الفيديو أكبر من 10 ميجا للرفع المباشر");
   });
 
   document.getElementById("form-prop-video-url")?.addEventListener("input", (e) => {
@@ -1280,7 +1372,7 @@ window.KAYAN_CONFIG = {
   });
 
   // نافذة تشغيل الفيديو
-  function openVideoModal(propId){
+  async function openVideoModal(propId){
     const props = getProps();
     const p = props.find(x => x.id === propId);
     if(!p || !p.video) return;
@@ -1294,7 +1386,18 @@ window.KAYAN_CONFIG = {
     container.innerHTML = "";
 
     const vUrl = (p.video || "").trim();
-    const parsed = parseVideoSource(vUrl);
+    let parsed = parseVideoSource(vUrl);
+    if(parsed.type === "rtdb"){
+      container.innerHTML = '<div style="color:#fff;padding:40px;">جارٍ تحميل الفيديو...</div>';
+      modal.classList.add("show");
+      try {
+        parsed = { type: "html5", src: await loadRtdbVideoUrl(vUrl) };
+        container.innerHTML = "";
+      } catch(e){
+        container.innerHTML = '<div style="color:#fff;padding:40px;">تعذر تحميل الفيديو، حاول تاني.</div>';
+        return;
+      }
+    }
 
     if(parsed.type === "iframe"){
       const ifr = document.createElement("iframe");
@@ -1409,7 +1512,11 @@ window.KAYAN_CONFIG = {
 
     if(id){
       const idx = props.findIndex(p => p.id === id);
-      if(idx !== -1) props[idx] = newObj;
+      if(idx !== -1){
+        const oldVideo = props[idx].video;
+        props[idx] = newObj;
+        if(oldVideo && oldVideo !== newObj.video) deleteRtdbVideo(oldVideo);
+      }
     } else {
       props.unshift(newObj);
     }
