@@ -1067,20 +1067,22 @@ window.KAYAN_CONFIG = {
   const RTDB_VIDEO_PREFIX = "rtdb-video:";
   const RTDB_VIDEO_MAX_BYTES = 10 * 1024 * 1024;
   // Supabase Storage لفيديوهات الشقق (مفتاح publishable عام، الرفع محمي بسياسات الـ bucket)
-  const SUPABASE_URL = "https://aukgffncivmphxfnocej.supabase.co";
-  const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_hN6I63wsMsckjbOmDnx6eQ_gZSQB-rO";
+  const SUPABASE_PROJECTS = [
+    { url: "https://aukgffncivmphxfnocej.supabase.co", key: "sb_publishable_hN6I63wsMsckjbOmDnx6eQ_gZSQB-rO" },
+    { url: "https://moerhnrfwknjmpycwqaz.supabase.co", key: "sb_publishable_9n4KoAdoOVfOmWiwbBns9A_GdolqyQV" }
+  ];
   const SUPABASE_VIDEO_BUCKET = "kayan-videos";
   const SUPABASE_VIDEO_MAX_BYTES = 50 * 1024 * 1024;
-  function uploadVideoToSupabase(file, onProgress){
+  function uploadVideoToSupabaseProject(project, file, onProgress){
     return new Promise((resolve, reject) => {
       if(!isAdmin) return reject(new Error("admin-required"));
       if(file.size > SUPABASE_VIDEO_MAX_BYTES) return reject(new Error("video-too-large"));
       const ext = /webm/i.test(file.type || "") ? "webm" : "mp4";
       const path = "apartments/" + Date.now() + "_" + Math.random().toString(36).slice(2, 10) + "." + ext;
       const xhr = new XMLHttpRequest();
-      xhr.open("POST", SUPABASE_URL + "/storage/v1/object/" + SUPABASE_VIDEO_BUCKET + "/" + path);
-      xhr.setRequestHeader("apikey", SUPABASE_PUBLISHABLE_KEY);
-      xhr.setRequestHeader("Authorization", "Bearer " + SUPABASE_PUBLISHABLE_KEY);
+      xhr.open("POST", project.url + "/storage/v1/object/" + SUPABASE_VIDEO_BUCKET + "/" + path);
+      xhr.setRequestHeader("apikey", project.key);
+      xhr.setRequestHeader("Authorization", "Bearer " + project.key);
       xhr.setRequestHeader("Content-Type", file.type || "video/mp4");
       xhr.setRequestHeader("x-upsert", "false");
       xhr.upload.onprogress = (ev) => {
@@ -1088,7 +1090,7 @@ window.KAYAN_CONFIG = {
       };
       xhr.onload = () => {
         if(xhr.status >= 200 && xhr.status < 300){
-          resolve(SUPABASE_URL + "/storage/v1/object/public/" + SUPABASE_VIDEO_BUCKET + "/" + path);
+          resolve(project.url + "/storage/v1/object/public/" + SUPABASE_VIDEO_BUCKET + "/" + path);
         } else {
           reject(new Error("supabase-upload-" + xhr.status));
         }
@@ -1096,6 +1098,14 @@ window.KAYAN_CONFIG = {
       xhr.onerror = () => reject(new Error("supabase-upload-network"));
       xhr.send(file);
     });
+  }
+  async function uploadVideoToSupabase(file, onProgress){
+    let lastErr;
+    for(const project of SUPABASE_PROJECTS){
+      try { return await uploadVideoToSupabaseProject(project, file, onProgress); }
+      catch(err){ lastErr = err; console.warn("Supabase project upload failed, trying next:", project.url, err); }
+    }
+    throw lastErr || new Error("supabase-upload-failed");
   }
   const rtdbVideoUrlCache = new Map();
   function rtdbVideoId(v){
