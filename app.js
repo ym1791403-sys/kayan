@@ -369,6 +369,20 @@ window.KAYAN_CONFIG = {
       video: "https://aukgffncivmphxfnocej.supabase.co/storage/v1/object/public/kayan-videos/makarem-rent-20261227.mp4"
     },
     {
+      id: "prop_clinic_station_rent_1",
+      title: "عيادة للإيجار أمام محطة القطار – سوبر لوكس",
+      category: "rent",
+      price: "15,000 ج.م",
+      status: "available",
+      location: "أمام محطة القطار – الدور السادس",
+      area: "70 م²",
+      rooms: "غرفتين كشف وريسبشن",
+      baths: "تكييف مركزي – وحدة ريسبشن ستانلس – سرير كشف – مكتب وكراسي انتظار",
+      badge: "عيادة للإيجار - أسانسير - عقد 3 سنوات وزيادة 10% في السنة الثانية والثالثة",
+      image: "https://res.cloudinary.com/ucwp3lro/video/upload/so_1,f_jpg/v1798374405/fnmwzindishmhw3tu9z3.jpg",
+      video: "https://res.cloudinary.com/ucwp3lro/video/upload/v1798374405/fnmwzindishmhw3tu9z3.mp4"
+    },
+    {
       id: "prop_galaa_st_1",
       title: "شقة للبيع 120م بشارع الجلاء أمام مستشفى العقاد – سوبر لوكس",
       category: "ownership",
