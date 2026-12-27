@@ -537,6 +537,48 @@ window.KAYAN_CONFIG = {
           "video": "https://res.cloudinary.com/ucwp3lro/video/upload/v1798375767/kayan-listings/fur_mahatta5b.mp4"
     },
     {
+          "id": "prop_fur_mahatta6_1",
+          "title": "شقة مفروشة بشارع المحطة خلف بي تك – الدور السادس",
+          "category": "furnished",
+          "price": "1,200 ج.م / اليوم يبدأ من",
+          "status": "available",
+          "location": "شارع المحطة خلف بي تك – الدور السادس",
+          "area": "3 غرف وصالة",
+          "rooms": "3 غرف وصالة ومطبخ وحمام",
+          "baths": "تكييفات – أسانسير",
+          "badge": "مفروش – يومي/أسبوعي/شهري/سنوي",
+          "image": "https://res.cloudinary.com/ucwp3lro/video/upload/so_1,f_jpg/v1798375751/xrvxuefurtldaxuumptg.jpg",
+          "video": "https://res.cloudinary.com/ucwp3lro/video/upload/v1798375751/xrvxuefurtldaxuumptg.mp4"
+    },
+    {
+          "id": "prop_fur_mahatta3_1",
+          "title": "شقة مفروشة بشارع المحطة خلف بي تك – الدور الثالث",
+          "category": "furnished",
+          "price": "1,200 ج.م / اليوم يبدأ من",
+          "status": "available",
+          "location": "شارع المحطة خلف بي تك – الدور الثالث",
+          "area": "3 غرف وصالة",
+          "rooms": "3 غرف وصالة ومطبخ وحمام",
+          "baths": "تكييفات – أسانسير",
+          "badge": "مفروش – يومي/أسبوعي/شهري/سنوي",
+          "image": "https://res.cloudinary.com/ucwp3lro/video/upload/so_1,f_jpg/v1798375768/nnjhxkh2whzg3r1ty1eb.jpg",
+          "video": "https://res.cloudinary.com/ucwp3lro/video/upload/v1798375768/nnjhxkh2whzg3r1ty1eb.mp4"
+    },
+    {
+          "id": "prop_fur_mahatta5a_1",
+          "title": "شقة مفروشة بشارع المحطة خلف بي تك – الدور الخامس",
+          "category": "furnished",
+          "price": "1,400 ج.م / اليوم يبدأ من",
+          "status": "available",
+          "location": "شارع المحطة خلف بي تك – الدور الخامس",
+          "area": "3 غرف وصالة",
+          "rooms": "3 غرف وصالة ومطبخ وحمام",
+          "baths": "تكييفات – أسانسير",
+          "badge": "مفروش – يومي/أسبوعي/شهري/سنوي",
+          "image": "https://res.cloudinary.com/ucwp3lro/video/upload/so_1,f_jpg/v1798375782/yc91e9y3ljvhktagq3ys.jpg",
+          "video": "https://res.cloudinary.com/ucwp3lro/video/upload/v1798375782/yc91e9y3ljvhktagq3ys.mp4"
+    },
+    {
           "id": "prop_fur_gomhoria7_1",
           "title": "شقة مفروشة بالجمهورية شارع المهندسين – الدور السابع",
           "category": "furnished",
