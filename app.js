@@ -456,15 +456,29 @@ window.KAYAN_CONFIG = {
           "id": "prop_rent_chicorel_admin_1",
           "title": "شقة إداري للإيجار وسط البلد عمومي – شارع شيكوريل",
           "category": "rent",
-          "price": "تواصل لمعرفة السعر",
+          "price": "12,000 ج.م (تفاوض)",
           "status": "available",
-          "location": "وسط البلد عمومي – شارع شيكوريل",
-          "area": "إداري",
-          "rooms": "شقة إداري",
-          "baths": "تصلح نشاط إداري",
+          "location": "وسط البلد عمومي – شارع شيكوريل – الدور الثاني بلكونة",
+          "area": "110 م² خارجية",
+          "rooms": "3 غرف وصالة ومطبخ وحمام",
+          "baths": "عدادات كهرباء ومياه – رخصة إداري – سوبر لوكس – تصلح أي نشاط",
           "badge": "شقة إداري للإيجار",
           "image": "https://res.cloudinary.com/ucwp3lro/video/upload/so_1,f_jpg/v1798375435/kayan-listings/rent_gomhoria_admin.jpg",
           "video": "https://res.cloudinary.com/ucwp3lro/video/upload/v1798375435/kayan-listings/rent_gomhoria_admin.mp4"
+    },
+    {
+          "id": "prop_rent_gomhoria225_admin_1",
+          "title": "شقة إداري للإيجار بالجمهورية عمومي 225م",
+          "category": "rent",
+          "price": "30,000 ج.م",
+          "status": "available",
+          "location": "الجمهورية عمومي – الدور الرابع",
+          "area": "225 م²",
+          "rooms": "أسانسير – تصلح أي نشاط",
+          "baths": "عقد 5 سنوات – زيادة 10%",
+          "badge": "شقة إداري للإيجار",
+          "image": "https://res.cloudinary.com/ucwp3lro/video/upload/so_1,f_jpg/v1798376809/kayan-listings/rent_gomhoria225_admin.jpg",
+          "video": "https://res.cloudinary.com/ucwp3lro/video/upload/v1798376809/kayan-listings/rent_gomhoria225_admin.mp4"
     },
     {
           "id": "prop_rent_city_admin_1",
@@ -608,13 +622,13 @@ window.KAYAN_CONFIG = {
     },
     {
           "id": "prop_fur_corniche_x1",
-          "title": "شقة مفروشة بالكورنيش خلف مديرية الأمن",
+          "title": "شقة مفروشة بالكورنيش خلف مديرية الأمن – الدور السابع",
           "category": "furnished",
           "price": "1,700-2,000-2,200 ج.م / اليوم يبدأ من",
           "status": "available",
-          "location": "الكورنيش خلف مديرية الأمن",
+          "location": "الكورنيش خلف مديرية الأمن – الدور السابع",
           "area": "3 غرف وصالة",
-          "rooms": "3 غرف وصالة ومطبخ وحمام",
+          "rooms": "3 غرف وصالة ومطبخ و2 حمام",
           "baths": "تكييفات – أسانسير",
           "badge": "مفروش – يومي/أسبوعي/شهري/سنوي",
           "image": "https://res.cloudinary.com/ucwp3lro/video/upload/so_1,f_jpg/v1798375813/kayan-listings/fur_corniche_extra1.jpg",
@@ -664,11 +678,11 @@ window.KAYAN_CONFIG = {
     },
     {
           "id": "prop_fur_corniche_x2",
-          "title": "شقة مفروشة بالكورنيش خلف مديرية الأمن",
+          "title": "شقة مفروشة بشارع المهندسين – الدور الثاني",
           "category": "furnished",
-          "price": "1,700-2,000-2,200 ج.م / اليوم يبدأ من",
+          "price": "1,700 ج.م / اليوم يبدأ من",
           "status": "available",
-          "location": "الكورنيش خلف مديرية الأمن",
+          "location": "شارع المهندسين – الدور الثاني",
           "area": "3 غرف وصالة",
           "rooms": "3 غرف وصالة ومطبخ وحمام",
           "baths": "تكييفات – أسانسير",
@@ -1543,7 +1557,7 @@ window.KAYAN_CONFIG = {
       else if(p.status === "reserved") res++;
       else if(p.status === "sold") sold++;
 
-      const num = parseInt(String(p.price || "").replace(/[^\d]/g, "")) || 0;
+      const num = parseInt((String(p.price || "").replace(/,/g, "").match(/\d+/) || ["0"])[0], 10) || 0;
       totalVal += num;
       if(p.status === "sold" || p.status === "reserved") soldVal += num;
 
@@ -2358,7 +2372,10 @@ window.KAYAN_CONFIG = {
       const idx = props.findIndex(p => p.id === id);
       if(idx !== -1){
         const oldVideo = props[idx].video;
-        props[idx] = newObj;
+        // الحفاظ على الحقول الإضافية (صور المعرض/واتساب/وصف) عند التعديل
+        const keep = {};
+        ["images","gallery","whatsapp","description"].forEach(k => { if(props[idx][k] !== undefined) keep[k] = props[idx][k]; });
+        props[idx] = { ...keep, ...newObj };
         if(oldVideo && oldVideo !== newObj.video) deleteRtdbVideo(oldVideo);
       }
     } else {
