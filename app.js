@@ -1138,7 +1138,7 @@ window.KAYAN_CONFIG = {
         <div class="card-img-wrap">
           ${(() => { const vs = p.video ? parseVideoSource(p.video.trim()) : null;
             return (vs && vs.type === "html5" && vs.src)
-              ? `<video src="${esc(vs.src)}" poster="${esc(safeImg(p.image))}" muted loop autoplay playsinline preload="metadata" title="فيديو الشقة" style="width:100%;height:100%;min-height:210px;object-fit:cover;display:block;background:#000;"></video>`
+              ? `<video src="${esc(vs.src)}" poster="${esc(safeImg(p.image))}" playsinline preload="none" title="اضغط لتشغيل فيديو الشقة" style="width:100%;height:100%;min-height:210px;object-fit:cover;display:block;background:#000;"></video>`
               : (p.video && safeImg(p.image) === PH)
                 ? `<button type="button" data-video-prop-id="${esc(p.id)}" title="مشاهدة فيديو الشقة" style="width:100%;height:100%;min-height:210px;border:0;cursor:pointer;background:linear-gradient(135deg,#0d172a,#1e293b);color:var(--gold);font-family:inherit;font-size:1rem;font-weight:700;">🎥<br>شاهد فيديو الشقة</button>`
                 : `<img src="${esc(safeImg(p.image))}" alt="${esc(p.title)}" loading="lazy" decoding="async">`;
