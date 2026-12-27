@@ -355,6 +355,20 @@ window.KAYAN_CONFIG = {
   const PH = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 3'><rect width='4' height='3' fill='%230d172a'/></svg>";
   const DEFAULT_PROPERTIES = [
     {
+      id: "prop_makarem_rent_1",
+      title: "شقة للإيجار بشارع محمد علي مكارم – سوبر لوكس",
+      category: "family",
+      price: "6,000 ج.م (تفاوض بسيط)",
+      status: "available",
+      location: "شارع محمد علي مكارم – الدور الثاني",
+      area: "غرفتين وصالة",
+      rooms: "غرفتين وصالة",
+      baths: "حمام ومطبخ – كهرباء ومياه وغاز",
+      badge: "للإيجار - الدور الثاني - سوبر لوكس",
+      image: "https://res.cloudinary.com/ucwp3lro/image/upload/v1798371493/cgauv9wrj2jlangztebs.jpg",
+      video: "https://aukgffncivmphxfnocej.supabase.co/storage/v1/object/public/kayan-videos/makarem-rent-20261227.mp4"
+    },
+    {
       id: "prop_galaa_st_1",
       title: "شقة للبيع 120م بشارع الجلاء أمام مستشفى العقاد – سوبر لوكس",
       category: "family",
