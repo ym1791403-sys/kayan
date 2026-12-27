@@ -1497,7 +1497,6 @@ window.KAYAN_CONFIG = {
               '<span class="btn-sold">تم البيع بالكامل</span>' : 
               `<button type="button" class="btn-primary" data-open-prop-btn="${esc(p.id || "")}" style="flex:1; justify-content:center; display:inline-flex; align-items:center; gap:6px; cursor:pointer; font-family:inherit;"><span>${p.video ? 'افتح الشقة والفيديو' : 'افتح الشقة'}</span></button>`
             }
-            ${p.video ? `<button type="button" class="btn-outline btn-video-trigger" data-video-prop-id="${esc(p.id)}" style="cursor:pointer; display:inline-flex; align-items:center; gap:6px;"><span>🎥 فيديو الوحدة</span></button>` : ''}
             ${isSold ? '' : `<button type="button" class="btn-outline" data-book-property="${esc(p.id || "")}">طلب معاينة</button>`}
           </div>
         </div>
@@ -1531,7 +1530,15 @@ window.KAYAN_CONFIG = {
     const btn = e.target.closest("[data-book-property]");
     if(!btn) return;
     e.preventDefault();
-    openPropertyDetail(btn.getAttribute("data-book-property") || "");
+    e.stopPropagation();
+    const propId = btn.getAttribute("data-book-property") || "";
+    const bookedProp = getProps().find(x => x.id === propId) || getProps().find(x => (x.title || "") === propId);
+    if(bookedProp) setBookingTab(bookedProp.category === "ownership" ? "own" : "rent");
+    const apartment = document.getElementById("booking-apartment");
+    if(apartment) apartment.value = bookedProp ? (bookedProp.title || "") : propId;
+    const form = document.getElementById("booking-request-form");
+    (form || document.getElementById("contact"))?.scrollIntoView({behavior:"smooth", block:"center"});
+    setTimeout(() => document.getElementById("booking-name")?.focus({preventScroll:true}), 600);
   });
 
   // 3. Render Admin Properties Table
