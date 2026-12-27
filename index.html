@@ -2075,7 +2075,7 @@ button, a, input, select { touch-action: manipulation; }
   box-shadow: 0 0 0 1px #107c41;
 }
 
-/* Table Grid Viewport: LTR Layout matching HP monitor video */
+/* Table Grid Viewport: RTL column order matching handwritten sheet */
 .excel-grid-viewport {
   overflow: auto;
   min-height: 520px !important;
@@ -2083,7 +2083,7 @@ button, a, input, select { touch-action: manipulation; }
   max-height: 620px;
   background: #ffffff;
   position: relative;
-  direction: ltr;
+  direction: rtl;
 }
 .excel-table {
   border-collapse: collapse;
@@ -2107,7 +2107,7 @@ button, a, input, select { touch-action: manipulation; }
   color: #6b7280;
   position: sticky;
   top: 0;
-  left: 0;
+  right: 0;
   z-index: 4;
   border-bottom: 2px solid #cbd5e1 !important;
   border-right: 2px solid #cbd5e1 !important;
@@ -2156,7 +2156,7 @@ button, a, input, select { touch-action: manipulation; }
   width: 44px;
   user-select: none;
   position: sticky;
-  left: 0;
+  right: 0;
   z-index: 2;
   border-right: 2px solid #cbd5e1 !important;
   transition: all 0.15s ease;
@@ -3390,47 +3390,47 @@ input[aria-invalid="true"]{border-color:#ef4444!important;outline:2px solid rgba
           <input type="text" class="excel-formula-input" id="excel-formula-input" placeholder="القيمة المحددة في الخلية النشطة (اكتب هنا للتعديل المباشر)..." autocomplete="off">
         </div>
 
-        <!-- Spreadsheet Grid Viewport: LTR Order matching HP monitor video -->
+        <!-- Spreadsheet Grid Viewport: RTL order matching handwritten sheet -->
         <div class="excel-grid-viewport" id="excel-grid-viewport">
           <table class="excel-table" id="excel-table">
             <thead>
               <tr>
                 <th class="excel-corner-header" title="تحديد الكل">◢</th>
-                <th class="excel-col-header" data-col="0" style="width:95px;">
+                <th class="excel-col-header" data-col="0" style="width:115px;">
                   <span class="excel-col-letter">A</span>
-                  <span class="excel-col-title">رقم الحركه</span>
+                  <span class="excel-col-title">تاريخ</span>
                 </th>
-                <th class="excel-col-header" data-col="1" style="width:115px;">
+                <th class="excel-col-header" data-col="1" style="width:95px;">
                   <span class="excel-col-letter">B</span>
-                  <span class="excel-col-title">التاريخ</span>
+                  <span class="excel-col-title">رقم الحركة</span>
                 </th>
-                <th class="excel-col-header" data-col="2" style="width:130px;">
+                <th class="excel-col-header" data-col="2" style="width:150px;">
                   <span class="excel-col-letter">C</span>
-                  <span class="excel-col-title">نوع الحركه</span>
+                  <span class="excel-col-title">اسم الموظف (عمولة)</span>
                 </th>
-                <th class="excel-col-header" data-col="3" style="width:170px;">
+                <th class="excel-col-header" data-col="3" style="width:150px;">
                   <span class="excel-col-letter">D</span>
-                  <span class="excel-col-title">اسم الحركه</span>
+                  <span class="excel-col-title">العائد المحقق (المبلغ)</span>
                 </th>
-                <th class="excel-col-header" data-col="4" style="width:140px;">
+                <th class="excel-col-header" data-col="4" style="width:230px;">
                   <span class="excel-col-letter">E</span>
-                  <span class="excel-col-title">المنطقه</span>
+                  <span class="excel-col-title">تفاصيل الحركة</span>
                 </th>
                 <th class="excel-col-header" data-col="5" style="width:160px;">
                   <span class="excel-col-letter">F</span>
                   <span class="excel-col-title">اسم العميل</span>
                 </th>
-                <th class="excel-col-header" data-col="6" style="width:230px;">
+                <th class="excel-col-header" data-col="6" style="width:180px;">
                   <span class="excel-col-letter">G</span>
-                  <span class="excel-col-title">تفاصيل الحركه</span>
+                  <span class="excel-col-title">موجه لـ (السادة الموظفين)</span>
                 </th>
-                <th class="excel-col-header" data-col="7" style="width:125px;">
+                <th class="excel-col-header" data-col="7" style="width:140px;">
                   <span class="excel-col-letter">H</span>
-                  <span class="excel-col-title">المبلغ</span>
+                  <span class="excel-col-title">المنطقة</span>
                 </th>
-                <th class="excel-col-header" data-col="8" style="width:115px;">
+                <th class="excel-col-header" data-col="8" style="width:130px;">
                   <span class="excel-col-letter">I</span>
-                  <span class="excel-col-title">العموله</span>
+                  <span class="excel-col-title">نوع الحركة</span>
                 </th>
                 <th class="excel-col-header" style="width:50px;">
                   <span class="excel-col-letter">🔒</span>
@@ -3458,6 +3458,17 @@ input[aria-invalid="true"]{border-color:#ef4444!important;outline:2px solid rgba
         </datalist>
 
         <datalist id="excel-client-options">
+        </datalist>
+
+
+        <datalist id="excel-staff-options">
+          <option value="طلعت">
+          <option value="زياد">
+          <option value="احمد">
+          <option value="عمرو">
+          <option value="عمر">
+          <option value="مصطفى">
+          <option value="عشري">
         </datalist>
 
         <datalist id="excel-region-options">
