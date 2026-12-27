@@ -1518,35 +1518,37 @@ window.KAYAN_CONFIG = {
     const body = document.getElementById("property-detail-body");
     if(!p || !modal || !body) return;
     const wa = p.whatsapp || "201035418443";
+    const meta = [p.location ? "📍 " + p.location : "", p.area, p.rooms, p.baths].filter(Boolean);
     body.innerHTML = `
-      <div id="property-detail-media" style="position:relative;width:100%;border-radius:12px;overflow:hidden;background:#000;min-height:240px;display:flex;align-items:center;justify-content:center;">
-        <img src="${esc(safeImg(p.image))}" alt="${esc(p.title)}" style="width:100%;max-height:420px;object-fit:cover;display:block;">
+      <div id="property-detail-media" class="prop-media${p.video ? "" : " no-video"}">
+        <img src="${esc(safeImg(p.image))}" alt="${esc(p.title)}">
       </div>
       ${(() => { const imgs=[...new Set([p.image, ...((Array.isArray(p.images)?p.images:[])), ...((Array.isArray(p.gallery)?p.gallery:[]))].map(x=>safeImg(x)).filter(x=>x && x!==PH))];
-        return imgs.length ? `<div style="margin-top:12px;"><div style="color:#fff;font-weight:700;margin-bottom:8px;">صور الشقة</div><img id="property-detail-photo" src="${esc(imgs[0])}" alt="${esc(p.title)}" style="width:100%;max-height:380px;object-fit:cover;border-radius:12px;display:block;">${imgs.length>1?`<div style="display:flex;gap:8px;margin-top:8px;overflow-x:auto;">${imgs.map(src=>`<button type="button" data-detail-photo="${esc(src)}" style="border:0;padding:0;background:none;cursor:pointer;flex:0 0 auto;"><img src="${esc(src)}" alt="" loading="lazy" style="width:84px;height:64px;object-fit:cover;border-radius:8px;display:block;"></button>`).join("")}</div>`:""}</div>` : ""; })()}
-      <h3 style="color:#fff;font-size:1.35rem;margin:16px 0 6px;">${esc(p.title)}</h3>
-      <div style="color:var(--gold);font-weight:800;font-size:1.1rem;">${esc(p.price || "السعر عند التواصل")}</div>
-      <p style="color:var(--text-muted);margin:8px 0;">📍 ${esc(p.location || "")}</p>
-      <p style="color:#fff;margin:8px 0;">${esc(p.area || "")} &nbsp;•&nbsp; ${esc(p.rooms || "")} &nbsp;•&nbsp; ${esc(p.baths || "")}</p>
-      ${p.description ? `<p style="color:var(--text-muted);line-height:1.8;">${esc(p.description)}</p>` : ""}
-      ${p.video ? "" : '<p style="color:var(--text-muted);">فيديو الشقة هيتضاف قريب، ودي صورة وتفاصيل الشقة.</p>'}
-      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px;">
-        <button type="button" class="btn-primary" data-detail-book="${esc(p.title || "")}" style="flex:1;justify-content:center;cursor:pointer;font-family:inherit;">احجز المعاينة</button>
-        <a class="btn-outline" target="_blank" rel="noopener noreferrer" href="https://wa.me/${esc(wa)}?text=${encodeURIComponent('السلام عليكم، بخصوص ' + (p.title || 'الوحدة') + ' المعروضة في كيان سيتي')}" style="flex:1;justify-content:center;display:inline-flex;align-items:center;">واتساب</a>
+        return imgs.length ? `<div class="prop-gallery"><h4>صور الشقة</h4><img id="property-detail-photo" class="prop-gallery-main" src="${esc(imgs[0])}" alt="${esc(p.title)}">${imgs.length>1?`<div class="prop-thumbs">${imgs.map((src,i)=>`<button type="button" data-detail-photo="${esc(src)}" class="${i===0?"active":""}"><img src="${esc(src)}" alt="" loading="lazy"></button>`).join("")}</div>`:""}</div>` : ""; })()}
+      <div class="prop-info">
+        <h3>${esc(p.title)}</h3>
+        <span class="prop-price">${esc(p.price || "السعر عند التواصل")}</span>
+        ${meta.length ? `<div class="prop-meta">${meta.map(m=>`<span>${esc(m)}</span>`).join("")}</div>` : ""}
+        ${p.description ? `<p class="prop-desc">${esc(p.description)}</p>` : ""}
+        ${p.video ? "" : '<p class="prop-desc">فيديو الشقة هيتضاف قريب، ودي صورة وتفاصيل الشقة.</p>'}
+      </div>
+      <div class="prop-actions">
+        <button type="button" class="btn-primary" data-detail-book="${esc(p.title || "")}">احجز المعاينة</button>
+        <a class="btn-outline" target="_blank" rel="noopener noreferrer" href="https://wa.me/${esc(wa)}?text=${encodeURIComponent('السلام عليكم، بخصوص ' + (p.title || 'الوحدة') + ' المعروضة في كيان سيتي')}">واتساب</a>
       </div>`;
     modal.classList.add("show");
     if(p.video){
       const media = document.getElementById("property-detail-media");
       let parsed = parseVideoSource((p.video || "").trim());
       if(parsed.type === "rtdb"){
-        media.innerHTML = '<div style="color:#fff;padding:40px;">جارٍ تحميل فيديو الشقة...</div>';
+        media.innerHTML = '<div class="prop-media-msg">جارٍ تحميل فيديو الشقة...</div>';
         try { parsed = { type: "html5", src: await loadRtdbVideoUrl(p.video.trim()) }; }
-        catch(e){ media.innerHTML = '<div style="color:#fff;padding:40px;">تعذر تحميل الفيديو، حاول تاني.</div>'; return; }
+        catch(e){ media.innerHTML = '<div class="prop-media-msg">تعذر تحميل الفيديو، حاول تاني.</div>'; return; }
       }
       media.innerHTML = "";
       if(parsed.type === "iframe"){
         const ifr = document.createElement("iframe");
-        ifr.src = parsed.src; ifr.style.cssText = "width:100%;height:400px;border:none;";
+        ifr.src = parsed.src; media.classList.add("landscape");
         ifr.setAttribute("allowfullscreen", "true");
         ifr.setAttribute("allow", "accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture");
         ifr.setAttribute("sandbox", "allow-scripts allow-same-origin allow-presentation");
@@ -1554,7 +1556,8 @@ window.KAYAN_CONFIG = {
       } else {
         const vid = document.createElement("video");
         vid.src = parsed.src; vid.controls = true; vid.autoplay = true; vid.playsInline = true;
-        vid.style.cssText = "width:100%;max-height:460px;background:#000;";
+        if(safeImg(p.image) && safeImg(p.image) !== PH) vid.poster = safeImg(p.image);
+        vid.addEventListener("loadedmetadata", () => { if(vid.videoWidth >= vid.videoHeight) media.classList.add("landscape"); });
         media.appendChild(vid);
       }
     }
@@ -1575,7 +1578,7 @@ window.KAYAN_CONFIG = {
   });
   document.body.addEventListener("click", (e) => {
     const thumb = e.target.closest("[data-detail-photo]");
-    if(thumb){ const main=document.getElementById("property-detail-photo"); if(main) main.src=thumb.dataset.detailPhoto; return; }
+    if(thumb){ const main=document.getElementById("property-detail-photo"); if(main) main.src=thumb.dataset.detailPhoto; thumb.parentElement?.querySelectorAll("button").forEach(b=>b.classList.toggle("active", b===thumb)); return; }
     const book = e.target.closest("[data-detail-book]");
     if(!book) return;
     closePropertyDetail();
@@ -1605,13 +1608,13 @@ window.KAYAN_CONFIG = {
     const vUrl = (p.video || "").trim();
     let parsed = parseVideoSource(vUrl);
     if(parsed.type === "rtdb"){
-      container.innerHTML = '<div style="color:#fff;padding:40px;">جارٍ تحميل الفيديو...</div>';
+      container.innerHTML = '<div class="prop-media-msg">جارٍ تحميل الفيديو...</div>';
       modal.classList.add("show");
       try {
         parsed = { type: "html5", src: await loadRtdbVideoUrl(vUrl) };
         container.innerHTML = "";
       } catch(e){
-        container.innerHTML = '<div style="color:#fff;padding:40px;">تعذر تحميل الفيديو، حاول تاني.</div>';
+        container.innerHTML = '<div class="prop-media-msg">تعذر تحميل الفيديو، حاول تاني.</div>';
         return;
       }
     }
@@ -1619,9 +1622,7 @@ window.KAYAN_CONFIG = {
     if(parsed.type === "iframe"){
       const ifr = document.createElement("iframe");
       ifr.src = parsed.src;
-      ifr.style.width = "100%";
-      ifr.style.height = "400px";
-      ifr.style.border = "none";
+      container.classList.add("landscape");
       ifr.setAttribute("allowfullscreen", "true");
       ifr.setAttribute("allow", "accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture");
       ifr.setAttribute("sandbox", "allow-scripts allow-same-origin allow-presentation");
@@ -1633,10 +1634,8 @@ window.KAYAN_CONFIG = {
       vid.controls = true;
       vid.autoplay = true;
       vid.playsInline = true;
-      vid.style.width = "100%";
-      vid.style.maxHeight = "460px";
-      vid.style.borderRadius = "8px";
-      vid.style.background = "#000";
+      container.classList.remove("landscape");
+      vid.addEventListener("loadedmetadata", () => { if(vid.videoWidth >= vid.videoHeight) container.classList.add("landscape"); });
       container.appendChild(vid);
     }
 

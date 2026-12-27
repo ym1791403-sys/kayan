@@ -2403,6 +2403,47 @@ input[aria-invalid="true"]{border-color:#ef4444!important;outline:2px solid rgba
   html{scroll-behavior:auto}
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+
+/* ===== Apartment detail modal redesign + normal rectangular buttons ===== */
+.btn-primary,.btn-outline,.tab-btn,.btn-sm{border-radius:10px!important}
+.btn-primary,.btn-outline{min-height:44px;padding:10px 18px;justify-content:center}
+.navbar{border-radius:16px}
+#property-detail-modal,#property-video-modal{padding:14px}
+.prop-detail-card{max-width:860px!important;width:min(860px,100%)!important;max-height:94dvh;overflow-y:auto;padding:0!important;border-radius:18px;background:#0b1526;border:1px solid rgba(212,175,55,.4);box-shadow:0 25px 60px rgba(0,0,0,.85);text-align:right;scrollbar-width:thin}
+.prop-detail-head{position:sticky;top:0;z-index:3;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 18px;background:rgba(11,21,38,.94);backdrop-filter:blur(10px);border-bottom:1px solid rgba(255,255,255,.08)}
+.prop-detail-head h3{color:#fff;font-size:1.15rem;margin:0}
+.prop-close-btn{width:38px;height:38px;flex:0 0 38px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.05);color:#fff;font-size:1.35rem;line-height:1;cursor:pointer;font-family:inherit}
+.prop-close-btn:hover{border-color:var(--gold);color:var(--gold)}
+.prop-detail-body{padding:16px 18px 20px}
+.prop-media{position:relative;margin:0 auto;width:min(100%,400px,40dvh);aspect-ratio:9/16;border-radius:16px;overflow:hidden;background:#0d172a;border:1px solid rgba(255,255,255,.1)}
+.prop-media.landscape{width:100%;aspect-ratio:16/9}
+.prop-media.no-video{width:100%;aspect-ratio:16/10}
+.prop-media video,.prop-media iframe,.prop-media>img{width:100%;height:100%;display:block;border:0;object-fit:cover;background:#000}
+.prop-media .prop-media-msg{color:#fff;padding:40px 16px;text-align:center}
+.prop-gallery{margin-top:18px}
+.prop-gallery h4{color:#fff;font-size:1rem;margin:0 0 10px}
+.prop-gallery-main{width:100%;aspect-ratio:4/3;max-height:440px;object-fit:cover;border-radius:14px;display:block;border:1px solid rgba(255,255,255,.1)}
+.prop-thumbs{display:flex;gap:8px;margin-top:8px;overflow-x:auto;padding-bottom:4px}
+.prop-thumbs button{border:2px solid transparent;padding:0;background:none;cursor:pointer;flex:0 0 auto;border-radius:10px;overflow:hidden}
+.prop-thumbs button.active,.prop-thumbs button:hover{border-color:var(--gold)}
+.prop-thumbs img{width:82px;height:60px;object-fit:cover;display:block}
+.prop-info{margin-top:18px}
+.prop-info h3{color:#fff;font-size:1.4rem;line-height:1.5;margin:0 0 8px}
+.prop-price{display:inline-block;background:rgba(212,175,55,.14);border:1px solid rgba(212,175,55,.45);color:var(--gold-light,#f7e7b4);font-weight:800;font-size:1.05rem;padding:6px 14px;border-radius:10px}
+.prop-meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.prop-meta span{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);color:#e5edf7;font-size:.9rem;padding:6px 12px;border-radius:10px}
+.prop-desc{color:var(--text-muted);line-height:1.9;margin:12px 0 0}
+.prop-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.prop-actions .btn-primary,.prop-actions .btn-outline{flex:1 1 160px;height:48px;font-size:1rem}
+@media(max-width:640px){
+  #property-detail-modal,#property-video-modal{padding:8px}
+  .prop-detail-card{max-height:96dvh;border-radius:16px}
+  .prop-detail-body{padding:12px 12px 16px}
+  .prop-media{width:min(100%,36dvh)}
+  .prop-media.landscape,.prop-media.no-video{width:100%}
+  .prop-info h3{font-size:1.2rem}
+  .prop-actions .btn-primary,.prop-actions .btn-outline{flex:1 1 130px}
+}
 </style>
 </head>
 <body>
@@ -2872,26 +2913,24 @@ input[aria-invalid="true"]{border-color:#ef4444!important;outline:2px solid rgba
 
 <!-- Property Detail Modal: clicking a card opens the apartment itself -->
 <div class="admin-passcode-modal" id="property-detail-modal" style="z-index: 34000000 !important;">
-  <div class="passcode-card" style="max-width:760px; width:95%; max-height:92vh; overflow-y:auto; padding:22px; border-color: rgba(212,175,55,0.45); box-shadow: 0 25px 60px rgba(0,0,0,0.85); text-align:right;">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
-      <h3 style="color:#fff; font-size:1.25rem; margin:0;">الشقة</h3>
-      <button type="button" id="property-detail-close" style="background:none; border:none; color:var(--text-muted); font-size:1.8rem; cursor:pointer; line-height:1;">&times;</button>
+  <div class="passcode-card prop-detail-card">
+    <div class="prop-detail-head">
+      <h3>الشقة</h3>
+      <button type="button" id="property-detail-close" class="prop-close-btn" aria-label="إغلاق">&times;</button>
     </div>
-    <div id="property-detail-body"></div>
+    <div id="property-detail-body" class="prop-detail-body"></div>
   </div>
 </div>
 
 <!-- Property Video Player Modal -->
 <div class="admin-passcode-modal" id="property-video-modal" style="z-index: 35000000 !important;">
-  <div class="passcode-card" style="max-width:760px; width:95%; padding:22px; border-color: rgba(212,175,55,0.45); box-shadow: 0 25px 60px rgba(0,0,0,0.85);">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; padding-bottom:10px; border-bottom:1px solid var(--border-subtle);">
-      <h3 style="color:#fff; font-size:1.25rem; margin:0; display:flex; align-items:center; gap:8px;">
-        <span style="color:var(--gold);">🎥</span>
-        <span id="video-modal-heading">فيديو معاينة الشقة</span>
-      </h3>
-      <button type="button" id="video-modal-close" style="background:none; border:none; color:var(--text-muted); font-size:1.8rem; cursor:pointer; line-height:1; transition:color 0.2s;">&times;</button>
+  <div class="passcode-card prop-detail-card">
+    <div class="prop-detail-head">
+      <h3><span id="video-modal-heading">فيديو معاينة الشقة</span></h3>
+      <button type="button" id="video-modal-close" class="prop-close-btn" aria-label="إغلاق">&times;</button>
     </div>
-    <div id="video-modal-player-container" style="position:relative; width:100%; border-radius:12px; overflow:hidden; background:#000; min-height:260px; display:flex; align-items:center; justify-content:center;">
+    <div class="prop-detail-body">
+      <div id="video-modal-player-container" class="prop-media"></div>
     </div>
   </div>
 </div>
