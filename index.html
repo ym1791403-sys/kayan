@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://cdnjs.cloudflare.com; connect-src 'self' https://kyan-b9581-default-rtdb.firebaseio.com wss://kyan-b9581-default-rtdb.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebasestorage.googleapis.com https://kyan-b9581.firebasestorage.app; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://drive.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://cdnjs.cloudflare.com; connect-src 'self' https://kyan-b9581-default-rtdb.firebaseio.com wss://kyan-b9581-default-rtdb.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebasestorage.googleapis.com https://kyan-b9581.firebasestorage.app https://*.supabase.co https://api.cloudinary.com https://res.cloudinary.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://drive.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests">
 <meta http-equiv="X-Content-Type-Options" content="nosniff">
 <meta http-equiv="X-Frame-Options" content="DENY">
 <meta http-equiv="X-XSS-Protection" content="1; mode=block">
@@ -3782,7 +3782,7 @@ input[aria-invalid="true"]{border-color:#ef4444!important;outline:2px solid rgba
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="23 7 16 12 23 17 23 7"></polygon><rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect></svg>
                 <span>اختيار فيديو من الجهاز</span>
               </label>
-              <input type="file" id="form-prop-video-file" accept="video/mp4,video/webm" style="display:none">
+              <input type="file" id="form-prop-video-file" accept="video/mp4,video/webm,.mp4,.webm" style="display:none">
               <button type="button" class="btn-outline" id="form-prop-video-clear" style="padding:9px 16px; display:none; color:#ef4444; border-color:#ef4444;">حذف الفيديو</button>
             </div>
 

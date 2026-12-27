@@ -1233,23 +1233,25 @@ window.KAYAN_CONFIG = {
     const snap = snaps[table], keep = new Set(), up = [], del = [];
     list.forEach(it => {
       keep.add(it.id);
-      const j = JSON.stringify(it);
-      if(snap.get(it.id) !== j){ up.push(it); snap.set(it.id, j); }
+      if(snap.get(it.id) !== JSON.stringify(it)) up.push(it);
     });
     snap.forEach((_, id) => { if(!keep.has(id)) del.push(id); });
-    del.forEach(id => snap.delete(id));
-    if(!db || (!up.length && !del.length)) return;
+    if(!db || (!up.length && !del.length)) return Promise.resolve();
     const stamps = created[table];
     up.forEach(it => { if(!stamps.has(it.id)) stamps.set(it.id, Date.now()); });
-    queue = queue.then(async () => {
+    const run = queue.then(async () => {
       const updates = {};
       up.forEach(it => {
         const { id, ...data } = it;
         updates[table + "/" + id] = JSON.parse(JSON.stringify({ ...data, createdAt: stamps.get(id) }));
       });
-      del.forEach(id => { updates[table + "/" + id] = null; stamps.delete(id); });
+      del.forEach(id => { updates[table + "/" + id] = null; });
       await db.ref().update(updates);
-    }).catch(err => {
+      // لا نحدّث النسخة المحفوظة إلا بعد نجاح الحفظ فعلياً، عشان أي فشل يتعاد في الحفظ اللي بعده
+      up.forEach(it => snap.set(it.id, JSON.stringify(it)));
+      del.forEach(id => { snap.delete(id); stamps.delete(id); });
+    });
+    queue = run.catch(err => {
       console.error("syncTable error:", err);
       const msg = err ? (err.message || String(err)) : "";
       if(msg.includes("exceeds maximum") || msg.includes("too large") || msg.includes("maximum allowed size")){
@@ -1258,10 +1260,11 @@ window.KAYAN_CONFIG = {
         showToast("⚠️ فشل الحفظ في قاعدة البيانات: " + msg);
       }
     });
+    return run;
   }
 
   function getProps(){ return PROPS.map(p => ({...p, category: normalizeCategory(p)})); }
-  function saveProps(p){ PROPS = p; syncTable("properties", p); }
+  function saveProps(p){ PROPS = p; return syncTable("properties", p); }
   function getAd(){ return AD || EMPTY_AD; }
   function saveAd(a){
     if(!isAdmin) return;
@@ -1620,7 +1623,7 @@ window.KAYAN_CONFIG = {
 
   // Admin: Change Status directly
   window.adminChangeStatus = function(id, newStatus){
-    const props = getProps();
+    const props = PROPS.map(p => ({...p}));
     const item = props.find(p => p.id === id);
     if(item){
       item.status = newStatus;
@@ -1640,7 +1643,7 @@ window.KAYAN_CONFIG = {
     const prop = getProps().find(p => p.id === id);
     const title = prop && prop.title ? `الشقة "${prop.title}"` : "هذه الشقة";
     requestDeleteWithPassword(`هل أنت متأكد من رغبتك في حذف ${title} نهائياً؟`, () => {
-      let props = getProps();
+      let props = PROPS.map(p => ({...p}));
       props = props.filter(p => p.id !== id);
       saveProps(props);
       if(prop && prop.video) deleteRtdbVideo(prop.video);
@@ -1788,13 +1791,13 @@ window.KAYAN_CONFIG = {
     return new Promise((resolve, reject) => {
       if(!isAdmin) return reject(new Error("admin-required"));
       if(file.size > SUPABASE_VIDEO_MAX_BYTES) return reject(new Error("video-too-large"));
-      const ext = /webm/i.test(file.type || "") ? "webm" : "mp4";
+      const ext = /webm/i.test((file.type || "") + " " + (file.name || "")) ? "webm" : "mp4";
       const path = "apartments/" + Date.now() + "_" + Math.random().toString(36).slice(2, 10) + "." + ext;
       const xhr = new XMLHttpRequest();
       xhr.open("POST", project.url + "/storage/v1/object/" + SUPABASE_VIDEO_BUCKET + "/" + path);
       xhr.setRequestHeader("apikey", project.key);
       xhr.setRequestHeader("Authorization", "Bearer " + project.key);
-      xhr.setRequestHeader("Content-Type", file.type || "video/mp4");
+      xhr.setRequestHeader("Content-Type", /^video\//i.test(file.type || "") ? file.type : (ext === "webm" ? "video/webm" : "video/mp4"));
       xhr.setRequestHeader("x-upsert", "false");
       xhr.upload.onprogress = (ev) => {
         if(onProgress && ev.lengthComputable) onProgress(Math.round(ev.loaded / ev.total * 100));
@@ -2040,7 +2043,8 @@ window.KAYAN_CONFIG = {
   document.getElementById("form-prop-video-file")?.addEventListener("change", async (e) => {
     const file = e.target.files && e.target.files[0];
     if(!file) return;
-    if(!/^video\/(mp4|webm)$/i.test(file.type || "") || file.size > CLOUDINARY_VIDEO_MAX_BYTES){
+    const okVideoType = /^video\/(mp4|webm)$/i.test(file.type || "") || /\.(mp4|webm)$/i.test(file.name || "");
+    if(!okVideoType || file.size > CLOUDINARY_VIDEO_MAX_BYTES){
       showToast("⚠️ الفيديو لازم يكون MP4 أو WebM وبحد أقصى 100 ميجا");
       e.target.value = "";
       return;
@@ -2350,7 +2354,7 @@ window.KAYAN_CONFIG = {
     });
   });
 
-  addForm.addEventListener("submit", (e) => {
+  addForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     const vidVal = (document.getElementById("form-prop-video").value || "").trim();
     if(vidVal.startsWith("data:") && vidVal.length > 2 * 1024 * 1024){
@@ -2358,7 +2362,7 @@ window.KAYAN_CONFIG = {
       return;
     }
     const id = document.getElementById("form-prop-id").value;
-    const props = getProps();
+    const props = PROPS.map(p => ({...p}));
 
     const newObj = {
       id: id || "prop_" + Date.now(),
@@ -2389,7 +2393,13 @@ window.KAYAN_CONFIG = {
       props.unshift(newObj);
     }
 
-    saveProps(props);
+    try {
+      await saveProps(props);
+    } catch(err){
+      renderAdminTable();
+      renderPublicProperties();
+      return;
+    }
     renderAdminTable();
     renderPublicProperties();
     addModal.classList.remove("open");
