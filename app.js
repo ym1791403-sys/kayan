@@ -3648,19 +3648,19 @@ window.KAYAN_CONFIG = {
   const excelStatusNet = document.getElementById("excel-status-net");
 
   const EXCEL_COLUMNS = [
-    { key: "ref", letter: "A", name: "رقم الحركه", width: "95px", type: "text", className: "ref-input" },
-    { key: "date", letter: "B", name: "التاريخ", width: "115px", type: "text", className: "date-input" },
-    { key: "type", letter: "C", name: "نوع الحركه", width: "130px", type: "text", list: "excel-type-options" },
-    { key: "name", letter: "D", name: "اسم الحركه", width: "170px", type: "text" },
-    { key: "region", letter: "E", name: "المنطقه", width: "140px", type: "text", list: "excel-region-options" },
+    { key: "date", letter: "A", name: "تاريخ", width: "115px", type: "text", className: "date-input" },
+    { key: "ref", letter: "B", name: "رقم الحركة", width: "95px", type: "text", className: "ref-input" },
+    { key: "commission", letter: "C", name: "اسم الموظف (عمولة)", width: "150px", type: "text", list: "excel-staff-options" },
+    { key: "amount", letter: "D", name: "العائد المحقق (المبلغ)", width: "150px", type: "number", className: "amount-input" },
+    { key: "details", letter: "E", name: "تفاصيل الحركة", width: "230px", type: "text" },
     { key: "client", letter: "F", name: "اسم العميل", width: "160px", type: "text", list: "excel-client-options" },
-    { key: "details", letter: "G", name: "تفاصيل الحركه", width: "230px", type: "text" },
-    { key: "amount", letter: "H", name: "المبلغ", width: "125px", type: "number", className: "amount-input" },
-    { key: "commission", letter: "I", name: "العموله", width: "115px", type: "number", className: "commission-input" }
+    { key: "region", letter: "G", name: "موجه لـ (السادة الموظفين)", width: "180px", type: "text", list: "excel-staff-options" },
+    { key: "name", letter: "H", name: "المنطقة", width: "140px", type: "text", list: "excel-region-options" },
+    { key: "type", letter: "I", name: "نوع الحركة", width: "130px", type: "text", list: "excel-type-options" }
   ];
 
   let excelRows = [];
-  let excelActivePos = { rowIdx: 0, colIdx: 0, key: "ref" };
+  let excelActivePos = { rowIdx: 0, colIdx: 0, key: "date" };
   let excelSaveDebounceTimer = null;
   let excelFilterQuery = "";
   let excelLoaded = false;
@@ -4121,17 +4121,17 @@ window.KAYAN_CONFIG = {
         showToast("لا توجد بيانات مسجلة في الإكسيل لتصديرها");
         return;
       }
-      const headers = ["رقم الحركه", "التاريخ", "نوع الحركه", "اسم الحركه", "المنطقه", "اسم العميل", "تفاصيل الحركه", "المبلغ", "العموله"];
+      const headers = ["تاريخ", "رقم الحركة", "اسم الموظف (عمولة)", "العائد المحقق (المبلغ)", "تفاصيل الحركة", "اسم العميل", "موجه لـ (السادة الموظفين)", "المنطقة", "نوع الحركة"];
       const lines = activeRows.map(r => [
-        csvCell(r.ref || ""),
         csvCell(r.date || ""),
-        csvCell(r.type || ""),
-        csvCell(r.name || ""),
-        csvCell(r.region || ""),
-        csvCell(r.client || ""),
-        csvCell(r.details || ""),
+        csvCell(r.ref || ""),
+        csvCell(r.commission || ""),
         csvCell(r.amount || 0),
-        csvCell(r.commission || 0)
+        csvCell(r.details || ""),
+        csvCell(r.client || ""),
+        csvCell(r.region || ""),
+        csvCell(r.name || ""),
+        csvCell(r.type || "")
       ]);
 
       const csvText = "\uFEFF" + [headers.join(","), ...lines.map(l => l.join(","))].join("\r\n");
@@ -4266,7 +4266,7 @@ window.KAYAN_CONFIG = {
 
     excelFilterQuery = "";
     if(excelSearchInput) excelSearchInput.value = "";
-    excelActivePos = { rowIdx: 0, colIdx: 0, key: "ref" };
+    excelActivePos = { rowIdx: 0, colIdx: 0, key: "date" };
 
     renderSheetTabsBar();
     renderExcelGrid();
