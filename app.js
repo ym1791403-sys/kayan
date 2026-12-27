@@ -366,6 +366,7 @@ window.KAYAN_CONFIG = {
       baths: "عدادات قديمة + 20م بالأرض",
       badge: "شقة للبيع - شقتين فقط بالدور",
       image: "galaa_apartment.jpg",
+      images: ["galaa_apartment.jpg", "galaa_bedroom.jpg", "galaa_kitchen.jpg"],
       video: "",
       whatsapp: "201091048919"
     },
@@ -879,13 +880,8 @@ window.KAYAN_CONFIG = {
   document.getElementById("properties-grid")?.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-book-property]");
     if(!btn) return;
-    const notes = document.getElementById("booking-notes");
-    const apartment = document.getElementById("booking-apartment");
-    document.querySelector('[data-booking-tab="own"]')?.click();
-    if(apartment) apartment.value = btn.getAttribute("data-book-property") || "";
-    if(notes) notes.value = "أرغب في معاينة هذه الشقة";
-    document.getElementById("contact")?.scrollIntoView({behavior:"smooth"});
-    setTimeout(() => document.getElementById("booking-name")?.focus(), 500);
+    e.preventDefault();
+    openPropertyDetail(btn.getAttribute("data-book-property") || "");
   });
 
   // 3. Render Admin Properties Table
@@ -1512,6 +1508,8 @@ window.KAYAN_CONFIG = {
       <div id="property-detail-media" style="position:relative;width:100%;border-radius:12px;overflow:hidden;background:#000;min-height:240px;display:flex;align-items:center;justify-content:center;">
         <img src="${esc(safeImg(p.image))}" alt="${esc(p.title)}" style="width:100%;max-height:420px;object-fit:cover;display:block;">
       </div>
+      ${(() => { const imgs=[...new Set([p.image, ...((Array.isArray(p.images)?p.images:[])), ...((Array.isArray(p.gallery)?p.gallery:[]))].map(x=>safeImg(x)).filter(x=>x && x!==PH))];
+        return imgs.length ? `<div style="margin-top:12px;"><div style="color:#fff;font-weight:700;margin-bottom:8px;">صور الشقة</div><img id="property-detail-photo" src="${esc(imgs[0])}" alt="${esc(p.title)}" style="width:100%;max-height:380px;object-fit:cover;border-radius:12px;display:block;">${imgs.length>1?`<div style="display:flex;gap:8px;margin-top:8px;overflow-x:auto;">${imgs.map(src=>`<button type="button" data-detail-photo="${esc(src)}" style="border:0;padding:0;background:none;cursor:pointer;flex:0 0 auto;"><img src="${esc(src)}" alt="" loading="lazy" style="width:84px;height:64px;object-fit:cover;border-radius:8px;display:block;"></button>`).join("")}</div>`:""}</div>` : ""; })()}
       <h3 style="color:#fff;font-size:1.35rem;margin:16px 0 6px;">${esc(p.title)}</h3>
       <div style="color:var(--gold);font-weight:800;font-size:1.1rem;">${esc(p.price || "السعر عند التواصل")}</div>
       <p style="color:var(--text-muted);margin:8px 0;">📍 ${esc(p.location || "")}</p>
@@ -1519,7 +1517,7 @@ window.KAYAN_CONFIG = {
       ${p.description ? `<p style="color:var(--text-muted);line-height:1.8;">${esc(p.description)}</p>` : ""}
       ${p.video ? "" : '<p style="color:var(--text-muted);">فيديو الشقة هيتضاف قريب، ودي صورة وتفاصيل الشقة.</p>'}
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px;">
-        <button type="button" class="btn-primary" data-detail-book="${esc(p.title || "")}" style="flex:1;justify-content:center;cursor:pointer;font-family:inherit;">طلب معاينة</button>
+        <button type="button" class="btn-primary" data-detail-book="${esc(p.title || "")}" style="flex:1;justify-content:center;cursor:pointer;font-family:inherit;">احجز المعاينة</button>
         <a class="btn-outline" target="_blank" rel="noopener noreferrer" href="https://wa.me/${esc(wa)}?text=${encodeURIComponent('السلام عليكم، بخصوص ' + (p.title || 'الوحدة') + ' المعروضة في كيان سيتي')}" style="flex:1;justify-content:center;display:inline-flex;align-items:center;">واتساب</a>
       </div>`;
     modal.classList.add("show");
@@ -1562,6 +1560,8 @@ window.KAYAN_CONFIG = {
     if(card) openPropertyDetail(card.dataset.openProp);
   });
   document.body.addEventListener("click", (e) => {
+    const thumb = e.target.closest("[data-detail-photo]");
+    if(thumb){ const main=document.getElementById("property-detail-photo"); if(main) main.src=thumb.dataset.detailPhoto; return; }
     const book = e.target.closest("[data-detail-book]");
     if(!book) return;
     closePropertyDetail();
