@@ -1438,7 +1438,7 @@ window.KAYAN_CONFIG = {
 
       const card = document.createElement("div");
       card.className = "property-card" + (isSold ? " sold-card" : "");
-      card.dataset.openProp = p.title || "";
+      card.dataset.openProp = p.id || "";
       card.style.cursor = "pointer";
       card.title = "افتح الشقة";
 
@@ -1481,10 +1481,10 @@ window.KAYAN_CONFIG = {
           <div class="card-foot">
             ${isSold ? 
               '<span class="btn-sold">تم البيع بالكامل</span>' : 
-              `<button type="button" class="btn-primary" data-open-prop-btn="${esc(p.title || "")}" style="flex:1; justify-content:center; display:inline-flex; align-items:center; gap:6px; cursor:pointer; font-family:inherit;"><span>${p.video ? 'افتح الشقة والفيديو' : 'افتح الشقة'}</span></button>`
+              `<button type="button" class="btn-primary" data-open-prop-btn="${esc(p.id || "")}" style="flex:1; justify-content:center; display:inline-flex; align-items:center; gap:6px; cursor:pointer; font-family:inherit;"><span>${p.video ? 'افتح الشقة والفيديو' : 'افتح الشقة'}</span></button>`
             }
             ${p.video ? `<button type="button" class="btn-outline btn-video-trigger" data-video-prop-id="${esc(p.id)}" style="cursor:pointer; display:inline-flex; align-items:center; gap:6px;"><span>🎥 فيديو الوحدة</span></button>` : ''}
-            ${isSold ? '' : `<button type="button" class="btn-outline" data-book-property="${esc(p.title || "وحدة")}">طلب معاينة</button>`}
+            ${isSold ? '' : `<button type="button" class="btn-outline" data-book-property="${esc(p.id || "")}">طلب معاينة</button>`}
           </div>
         </div>
       `;
@@ -2134,8 +2134,9 @@ window.KAYAN_CONFIG = {
 
 
   // نافذة الشقة نفسها: الضغط على الكارت يفتح الشقة وفيديوها إن وجد
-  async function openPropertyDetail(title){
-    const p = getProps().find(x => (x.title || "") === title);
+  async function openPropertyDetail(idOrTitle){
+    const props = getProps();
+    const p = props.find(x => x.id === idOrTitle) || props.find(x => (x.title || "") === idOrTitle);
     const modal = document.getElementById("property-detail-modal");
     const body = document.getElementById("property-detail-body");
     if(!p || !modal || !body) return;
@@ -2155,7 +2156,7 @@ window.KAYAN_CONFIG = {
         ${p.video ? "" : '<p class="prop-desc">فيديو الشقة هيتضاف قريب، ودي صورة وتفاصيل الشقة.</p>'}
       </div>
       <div class="prop-actions">
-        <button type="button" class="btn-primary" data-detail-book="${esc(p.title || "")}">احجز المعاينة</button>
+        <button type="button" class="btn-primary" data-detail-book="${esc(p.id || "")}">احجز المعاينة</button>
         <a class="btn-outline" target="_blank" rel="noopener noreferrer" href="https://wa.me/${esc(wa)}?text=${encodeURIComponent('السلام عليكم، بخصوص ' + (p.title || 'الوحدة') + ' المعروضة في كيان سيتي')}">واتساب</a>
       </div>`;
     modal.classList.add("show");
@@ -2203,12 +2204,14 @@ window.KAYAN_CONFIG = {
     if(thumb){ const main=document.getElementById("property-detail-photo"); if(main) main.src=thumb.dataset.detailPhoto; thumb.parentElement?.querySelectorAll("button").forEach(b=>b.classList.toggle("active", b===thumb)); return; }
     const book = e.target.closest("[data-detail-book]");
     if(!book) return;
-    const bookedProp = getProps().find(x => (x.title || "") === book.dataset.detailBook);
+    const bookedProp = getProps().find(x => x.id === book.dataset.detailBook) || getProps().find(x => (x.title || "") === book.dataset.detailBook);
     if(bookedProp) setBookingTab(bookedProp.category === "ownership" ? "own" : "rent");
     closePropertyDetail();
     const apartment = document.getElementById("booking-apartment");
-    if(apartment) apartment.value = book.dataset.detailBook;
-    document.getElementById("contact")?.scrollIntoView({behavior:"smooth"});
+    if(apartment) apartment.value = bookedProp ? (bookedProp.title || "") : book.dataset.detailBook;
+    const form = document.getElementById("booking-request-form");
+    (form || document.getElementById("contact"))?.scrollIntoView({behavior:"smooth", block:"center"});
+    setTimeout(() => document.getElementById("booking-name")?.focus({preventScroll:true}), 600);
   });
   document.getElementById("property-detail-close")?.addEventListener("click", closePropertyDetail);
   document.getElementById("property-detail-modal")?.addEventListener("click", (e) => {
@@ -3538,14 +3541,30 @@ window.KAYAN_CONFIG = {
       };
 
       try {
-        if(!db) throw new Error("database-unavailable");
-        try {
-          await db.ref("requests/" + reqId).set(reqData);
-        } catch(firstErr){
-          // توافق مؤقت لحد ما قواعد Firebase الجديدة تتنشر: نفس الطلب بالنوع القديم المسموح
-          const legacyType = type === "طلب حجز تمليك" ? "شراء واستثمار وحدات" : "معاينة وحجز شقة مفروشة";
-          await db.ref("requests/" + reqId).set({ ...reqData, type: legacyType, notes: ("[" + type + "] " + notes).slice(0, 400) });
+        const legacyType = type === "طلب حجز تمليك" ? "شراء واستثمار وحدات" : "معاينة وحجز شقة مفروشة";
+        const legacyData = { ...reqData, type: legacyType, notes: ("[" + type + "] " + notes).slice(0, 400) };
+        const withTimeout = (promise, ms) => Promise.race([promise, new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), ms))]);
+        const restWrite = async (data) => {
+          const base = (FB.databaseURL || "").replace(/\/$/, "");
+          if(!base) throw new Error("database-unavailable");
+          const r = await fetch(base + "/requests/" + encodeURIComponent(reqId) + ".json", {
+            method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data)
+          });
+          if(!r.ok) throw new Error("rest " + r.status);
+        };
+        let saved = false;
+        if(db){
+          try { await withTimeout(db.ref("requests/" + reqId).set(reqData), 12000); saved = true; }
+          catch(firstErr){
+            try { await withTimeout(db.ref("requests/" + reqId).set(legacyData), 12000); saved = true; } catch(e){}
+          }
         }
+        if(!saved){
+          // طريق بديل مباشر لو اتصال Firebase علّق على الموبايل
+          try { await restWrite(reqData); saved = true; }
+          catch(e){ await restWrite(legacyData); saved = true; }
+        }
+        if(!saved) throw new Error("database-unavailable");
       } catch(err){
         console.warn("Failed to write request to db:", err);
         if(submitBtn){ submitBtn.disabled = false; submitBtn.textContent = "إرسال طلب الحجز فوراً"; }
