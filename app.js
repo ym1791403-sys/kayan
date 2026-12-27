@@ -2866,7 +2866,7 @@ window.KAYAN_CONFIG = {
       if(targetId === "admin-tab-students"){ renderStudentsTable(); if(isAdmin && STUDENTS.length === 0){ loadStudents().then(renderStudentsTable).catch(e => console.error(e)); } }
       if(targetId === "admin-tab-journal") renderJournalTable();
       if(targetId === "admin-tab-units") renderAdminTable();
-      if(targetId === "admin-tab-requests") renderRequestsTable();
+      if(targetId === "admin-tab-requests"){ renderRequestsTable(); if(isAdmin) loadRequests().catch(e => console.error(e)); }
     });
   });
 
@@ -2891,9 +2891,11 @@ window.KAYAN_CONFIG = {
     document.body.style.overflow = "hidden";
     renderAdminTable();
     loadAdminAd();
-    try { await loadStudents(); } catch(e){ console.error(e); showToast("تعذر تحميل سجل الطلاب: " + (e.message || "")); }
+    await Promise.allSettled([
+      loadStudents().catch(e => { console.error(e); showToast("تعذر تحميل سجل الطلاب: " + (e.message || "")); }),
+      loadRequests().catch(e => console.error(e))
+    ]);
     renderStudentsTable();
-    try { await loadRequests(); } catch(e){ console.error(e); }
     renderRequestsTable();
     try { await loadJournal(); } catch(e){ console.error(e); }
     renderJournalTable();
@@ -3211,12 +3213,28 @@ window.KAYAN_CONFIG = {
   async function loadRequests(){
     if(!db) return;
     try {
-      REQUESTS = await fetchAll("requests");
-      setSnap("requests", REQUESTS);
-      renderRequestsTable();
+      const user = auth && auth.currentUser;
+      if(!user) throw new Error("no-auth");
+      const tok = await user.getIdToken(true);
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 10000);
+      let val;
+      try {
+        const r = await fetch(FB.databaseURL.replace(/\/$/, "") + "/requests.json?auth=" + encodeURIComponent(tok), { signal: ctrl.signal });
+        if(!r.ok) throw new Error("rest " + r.status);
+        val = await r.json() || {};
+      } finally { clearTimeout(timer); }
+      created["requests"] = new Map();
+      REQUESTS = Object.keys(val)
+        .filter(id => /^[a-zA-Z0-9_-]{1,128}$/.test(id) && val[id] && typeof val[id] === "object" && !Array.isArray(val[id]))
+        .map(id => { const row = Object.assign({}, val[id]); row.id = id; created["requests"].set(id, row.createdAt || 0); return row; })
+        .sort((a, b) => (created["requests"].get(b.id) - created["requests"].get(a.id)) || String(a.id).localeCompare(String(b.id)));
     } catch(e){
-      console.warn("Requests load error:", e);
+      console.warn("requests REST load failed, SDK fallback", e);
+      REQUESTS = await fetchAll("requests");
     }
+    setSnap("requests", REQUESTS);
+    renderRequestsTable();
   }
 
   function formatDateTime(ts){
@@ -3261,9 +3279,10 @@ window.KAYAN_CONFIG = {
 
     let filtered = REQUESTS.filter(r => {
       const matchSearch = !search ||
-        (r.name && r.name.toLowerCase().includes(search)) ||
-        (r.phone && r.phone.includes(search)) ||
-        (r.type && r.type.toLowerCase().includes(search));
+        String(r.name || "").toLowerCase().includes(search) ||
+        String(r.phone || "").includes(search) ||
+        String(r.type || "").toLowerCase().includes(search) ||
+        String(r.notes || "").toLowerCase().includes(search);
       const rStatus = r.status || "new";
       const matchStatus = statusFilter === "all" || rStatus === statusFilter;
       return matchSearch && matchStatus;
@@ -3547,22 +3566,26 @@ window.KAYAN_CONFIG = {
         const restWrite = async (data) => {
           const base = (FB.databaseURL || "").replace(/\/$/, "");
           if(!base) throw new Error("database-unavailable");
-          const r = await fetch(base + "/requests/" + encodeURIComponent(reqId) + ".json", {
-            method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data)
-          });
-          if(!r.ok) throw new Error("rest " + r.status);
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), 10000);
+          try {
+            const r = await fetch(base + "/requests/" + encodeURIComponent(reqId) + ".json", {
+              method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data), signal: ctrl.signal
+            });
+            if(!r.ok) throw new Error("rest " + r.status);
+          } finally { clearTimeout(timer); }
         };
         let saved = false;
-        if(db){
-          try { await withTimeout(db.ref("requests/" + reqId).set(reqData), 12000); saved = true; }
-          catch(firstErr){
-            try { await withTimeout(db.ref("requests/" + reqId).set(legacyData), 12000); saved = true; } catch(e){}
+        // الحفظ المباشر أولاً: اتصال Firebase SDK ممكن يعلّق على الموبايل ويوقف الزر على «جارٍ الحفظ»
+        try { await restWrite(reqData); saved = true; }
+        catch(e1){
+          try { await restWrite(legacyData); saved = true; }
+          catch(e2){
+            if(db){
+              try { await withTimeout(db.ref("requests/" + reqId).set(reqData), 8000); saved = true; }
+              catch(e3){ try { await withTimeout(db.ref("requests/" + reqId).set(legacyData), 8000); saved = true; } catch(e4){} }
+            }
           }
-        }
-        if(!saved){
-          // طريق بديل مباشر لو اتصال Firebase علّق على الموبايل
-          try { await restWrite(reqData); saved = true; }
-          catch(e){ await restWrite(legacyData); saved = true; }
         }
         if(!saved) throw new Error("database-unavailable");
       } catch(err){
@@ -3595,6 +3618,7 @@ window.KAYAN_CONFIG = {
       localStorage.setItem("kayan_sec_last_booking_submit", String(Date.now()));
       bookingForm.reset();
       setBookingTab("rent");
+      if(isAdmin) loadRequests().catch(() => {});
 
       if(bookingSuccessModal){
         bookingSuccessModal.classList.add("show");
@@ -3610,7 +3634,7 @@ window.KAYAN_CONFIG = {
   if(db){
     auth.onAuthStateChanged(async user => {
       await refreshAdminState(user);
-      if(isAdmin){ try { await loadStudents(); } catch(e){} try { await loadRequests(); } catch(e){} }
+      if(isAdmin){ await Promise.allSettled([loadStudents(), loadRequests()]); }
     });
     // استماع لحظي لتحديثات الإعلان ليعمل على الفور بدون تأخير
     db.ref("settings/ad_banner").on("value", snapshot => {
