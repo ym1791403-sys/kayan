@@ -2869,6 +2869,18 @@ input[aria-invalid="true"]{border-color:#ef4444!important;outline:2px solid rgba
 </div>
 
 <!-- Security Password Confirmation Modal for Deletions -->
+
+<!-- Property Detail Modal: clicking a card opens the apartment itself -->
+<div class="admin-passcode-modal" id="property-detail-modal" style="z-index: 34000000 !important;">
+  <div class="passcode-card" style="max-width:760px; width:95%; max-height:92vh; overflow-y:auto; padding:22px; border-color: rgba(212,175,55,0.45); box-shadow: 0 25px 60px rgba(0,0,0,0.85); text-align:right;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+      <h3 style="color:#fff; font-size:1.25rem; margin:0;">الشقة</h3>
+      <button type="button" id="property-detail-close" style="background:none; border:none; color:var(--text-muted); font-size:1.8rem; cursor:pointer; line-height:1;">&times;</button>
+    </div>
+    <div id="property-detail-body"></div>
+  </div>
+</div>
+
 <!-- Property Video Player Modal -->
 <div class="admin-passcode-modal" id="property-video-modal" style="z-index: 35000000 !important;">
   <div class="passcode-card" style="max-width:760px; width:95%; padding:22px; border-color: rgba(212,175,55,0.45); box-shadow: 0 25px 60px rgba(0,0,0,0.85);">

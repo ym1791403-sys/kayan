@@ -801,12 +801,19 @@ window.KAYAN_CONFIG = {
 
       const card = document.createElement("div");
       card.className = "property-card" + (isSold ? " sold-card" : "");
+      card.dataset.openProp = p.title || "";
+      card.style.cursor = "pointer";
+      card.title = "افتح الشقة";
 
       card.innerHTML = `
         <div class="card-img-wrap">
-          ${(p.video && safeImg(p.image) === PH)
-            ? `<button type="button" data-video-prop-id="${esc(p.id)}" title="مشاهدة فيديو الشقة" style="width:100%;height:100%;min-height:210px;border:0;cursor:pointer;background:linear-gradient(135deg,#0d172a,#1e293b);color:var(--gold);font-family:inherit;font-size:1rem;font-weight:700;">🎥<br>شاهد فيديو الشقة</button>`
-            : `<img src="${esc(safeImg(p.image))}" alt="${esc(p.title)}" loading="lazy" decoding="async">`}
+          ${(() => { const vs = p.video ? parseVideoSource(p.video.trim()) : null;
+            return (vs && vs.type === "html5" && vs.src)
+              ? `<video src="${esc(vs.src)}" poster="${esc(safeImg(p.image))}" muted loop autoplay playsinline preload="metadata" title="فيديو الشقة" style="width:100%;height:100%;min-height:210px;object-fit:cover;display:block;background:#000;"></video>`
+              : (p.video && safeImg(p.image) === PH)
+                ? `<button type="button" data-video-prop-id="${esc(p.id)}" title="مشاهدة فيديو الشقة" style="width:100%;height:100%;min-height:210px;border:0;cursor:pointer;background:linear-gradient(135deg,#0d172a,#1e293b);color:var(--gold);font-family:inherit;font-size:1rem;font-weight:700;">🎥<br>شاهد فيديو الشقة</button>`
+                : `<img src="${esc(safeImg(p.image))}" alt="${esc(p.title)}" loading="lazy" decoding="async">`;
+          })()}
           ${isSold ? '<div class="sold-ribbon">تم البيع</div>' : ''}
           <div class="card-badge ${isSold ? 'sold' : (isReserved ? 'reserved' : '')}">
             ${isSold ? 'تم البيع / Sold Out' : (isReserved ? 'محجوز مؤقتاً' : esc(p.badge || 'متاح للحجز'))}
@@ -837,10 +844,7 @@ window.KAYAN_CONFIG = {
           <div class="card-foot">
             ${isSold ? 
               '<span class="btn-sold">تم البيع بالكامل</span>' : 
-              (p.whatsapp ? 
-                `<a href="https://wa.me/${esc(p.whatsapp)}?text=${encodeURIComponent('السلام عليكم، بخصوص ' + (p.title || 'الوحدة') + ' المعروضة للبيع في كيان سيتي')}" target="_blank" rel="noopener noreferrer" class="btn-primary" style="flex:1; justify-content:center; display:inline-flex; align-items:center; gap:6px;"><span>حجز ومعاينة</span></a>` :
-                '<a href="#contact" class="btn-primary" style="flex:1; justify-content:center;">حجز الشقة</a>'
-              )
+              `<button type="button" class="btn-primary" data-open-prop-btn="${esc(p.title || "")}" style="flex:1; justify-content:center; display:inline-flex; align-items:center; gap:6px; cursor:pointer; font-family:inherit;"><span>${p.video ? 'افتح الشقة والفيديو' : 'افتح الشقة'}</span></button>`
             }
             ${p.video ? `<button type="button" class="btn-outline btn-video-trigger" data-video-prop-id="${esc(p.id)}" style="cursor:pointer; display:inline-flex; align-items:center; gap:6px;"><span>🎥 فيديو الوحدة</span></button>` : ''}
             ${isSold ? '' : `<button type="button" class="btn-outline" data-book-property="${esc(p.title || "وحدة")}">طلب معاينة</button>`}
@@ -1496,6 +1500,80 @@ window.KAYAN_CONFIG = {
     showToast("تم حذف الفيديو المرفق");
   });
 
+
+  // نافذة الشقة نفسها: الضغط على الكارت يفتح الشقة وفيديوها إن وجد
+  async function openPropertyDetail(title){
+    const p = getProps().find(x => (x.title || "") === title);
+    const modal = document.getElementById("property-detail-modal");
+    const body = document.getElementById("property-detail-body");
+    if(!p || !modal || !body) return;
+    const wa = p.whatsapp || "201035418443";
+    body.innerHTML = `
+      <div id="property-detail-media" style="position:relative;width:100%;border-radius:12px;overflow:hidden;background:#000;min-height:240px;display:flex;align-items:center;justify-content:center;">
+        <img src="${esc(safeImg(p.image))}" alt="${esc(p.title)}" style="width:100%;max-height:420px;object-fit:cover;display:block;">
+      </div>
+      <h3 style="color:#fff;font-size:1.35rem;margin:16px 0 6px;">${esc(p.title)}</h3>
+      <div style="color:var(--gold);font-weight:800;font-size:1.1rem;">${esc(p.price || "السعر عند التواصل")}</div>
+      <p style="color:var(--text-muted);margin:8px 0;">📍 ${esc(p.location || "")}</p>
+      <p style="color:#fff;margin:8px 0;">${esc(p.area || "")} &nbsp;•&nbsp; ${esc(p.rooms || "")} &nbsp;•&nbsp; ${esc(p.baths || "")}</p>
+      ${p.description ? `<p style="color:var(--text-muted);line-height:1.8;">${esc(p.description)}</p>` : ""}
+      ${p.video ? "" : '<p style="color:var(--text-muted);">فيديو الشقة هيتضاف قريب، ودي صورة وتفاصيل الشقة.</p>'}
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px;">
+        <button type="button" class="btn-primary" data-detail-book="${esc(p.title || "")}" style="flex:1;justify-content:center;cursor:pointer;font-family:inherit;">طلب معاينة</button>
+        <a class="btn-outline" target="_blank" rel="noopener noreferrer" href="https://wa.me/${esc(wa)}?text=${encodeURIComponent('السلام عليكم، بخصوص ' + (p.title || 'الوحدة') + ' المعروضة في كيان سيتي')}" style="flex:1;justify-content:center;display:inline-flex;align-items:center;">واتساب</a>
+      </div>`;
+    modal.classList.add("show");
+    if(p.video){
+      const media = document.getElementById("property-detail-media");
+      let parsed = parseVideoSource((p.video || "").trim());
+      if(parsed.type === "rtdb"){
+        media.innerHTML = '<div style="color:#fff;padding:40px;">جارٍ تحميل فيديو الشقة...</div>';
+        try { parsed = { type: "html5", src: await loadRtdbVideoUrl(p.video.trim()) }; }
+        catch(e){ media.innerHTML = '<div style="color:#fff;padding:40px;">تعذر تحميل الفيديو، حاول تاني.</div>'; return; }
+      }
+      media.innerHTML = "";
+      if(parsed.type === "iframe"){
+        const ifr = document.createElement("iframe");
+        ifr.src = parsed.src; ifr.style.cssText = "width:100%;height:400px;border:none;";
+        ifr.setAttribute("allowfullscreen", "true");
+        ifr.setAttribute("allow", "accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture");
+        ifr.setAttribute("sandbox", "allow-scripts allow-same-origin allow-presentation");
+        media.appendChild(ifr);
+      } else {
+        const vid = document.createElement("video");
+        vid.src = parsed.src; vid.controls = true; vid.autoplay = true; vid.playsInline = true;
+        vid.style.cssText = "width:100%;max-height:460px;background:#000;";
+        media.appendChild(vid);
+      }
+    }
+  }
+  function closePropertyDetail(){
+    const modal = document.getElementById("property-detail-modal");
+    if(!modal) return;
+    modal.classList.remove("show");
+    const body = document.getElementById("property-detail-body");
+    if(body){ const v = body.querySelector("video"); if(v) v.pause(); body.innerHTML = ""; }
+  }
+  document.getElementById("properties-grid")?.addEventListener("click", (e) => {
+    const openBtn = e.target.closest("[data-open-prop-btn]");
+    if(openBtn){ e.preventDefault(); openPropertyDetail(openBtn.dataset.openPropBtn); return; }
+    if(e.target.closest("a,button")) return;
+    const card = e.target.closest("[data-open-prop]");
+    if(card) openPropertyDetail(card.dataset.openProp);
+  });
+  document.body.addEventListener("click", (e) => {
+    const book = e.target.closest("[data-detail-book]");
+    if(!book) return;
+    closePropertyDetail();
+    const apartment = document.getElementById("booking-apartment");
+    if(apartment) apartment.value = book.dataset.detailBook;
+    document.getElementById("contact")?.scrollIntoView({behavior:"smooth"});
+  });
+  document.getElementById("property-detail-close")?.addEventListener("click", closePropertyDetail);
+  document.getElementById("property-detail-modal")?.addEventListener("click", (e) => {
+    if(e.target === document.getElementById("property-detail-modal")) closePropertyDetail();
+  });
+
   // نافذة تشغيل الفيديو
   async function openVideoModal(propId){
     const props = getProps();
@@ -1579,6 +1657,7 @@ window.KAYAN_CONFIG = {
   document.addEventListener("keydown", (e) => {
     if(e.key === "Escape"){
       closeVideoModal();
+      closePropertyDetail();
     }
   });
 
