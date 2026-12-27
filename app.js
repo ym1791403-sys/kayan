@@ -357,7 +357,7 @@ window.KAYAN_CONFIG = {
     {
       id: "prop_makarem_rent_1",
       title: "شقة للإيجار بشارع محمد علي مكارم – سوبر لوكس",
-      category: "family",
+      category: "rent",
       price: "6,000 ج.م (تفاوض بسيط)",
       status: "available",
       location: "شارع محمد علي مكارم – الدور الثاني",
@@ -371,7 +371,7 @@ window.KAYAN_CONFIG = {
     {
       id: "prop_galaa_st_1",
       title: "شقة للبيع 120م بشارع الجلاء أمام مستشفى العقاد – سوبر لوكس",
-      category: "family",
+      category: "ownership",
       price: "سعر مميز كاش / تواصل للمعرفة",
       status: "available",
       location: "شارع الجلاء – أمام مستشفى العقاد (الدور الرابع)",
@@ -387,7 +387,7 @@ window.KAYAN_CONFIG = {
     {
       id: "prop_motranya_128m",
       title: "شقة للبيع 128م امتداد الكنيسة المطرانية – شارع عمومي",
-      category: "family",
+      category: "ownership",
       price: "2,200,000 ج.م",
       status: "available",
       location: "امتداد الكنيسة المطرانية – شارع عمومي (الدور الثاني)",
@@ -402,7 +402,7 @@ window.KAYAN_CONFIG = {
     {
       id: "prop_taminaat_sayarat_65m",
       title: "شقة للبيع 65م بتأمينات السيارات – بالفرش ومتأجرة لطالبة",
-      category: "family",
+      category: "ownership",
       price: "1,050,000 ج.م",
       status: "available",
       location: "تأمينات السيارات – الدور الخامس والأخير",
@@ -417,7 +417,7 @@ window.KAYAN_CONFIG = {
     {
       id: "prop_shoheib_st_1",
       title: "شقة للبيع 95م مرخصة بشارع شهيب – تشطيب كامل",
-      category: "family",
+      category: "ownership",
       price: "2,200,000 ج.م",
       status: "available",
       location: "شارع شهيب - عمارة مرخصة الدور الثالث",
@@ -431,7 +431,7 @@ window.KAYAN_CONFIG = {
     {
       id: "prop_farouk_kaddis_1",
       title: "شقة سوبر لوكس 75م بشارع فاروق قديس",
-      category: "family",
+      category: "ownership",
       price: "1,300,000 ج.م",
       status: "available",
       location: "شارع فاروق قديس - دور أرضي سوبر لوكس",
@@ -445,7 +445,7 @@ window.KAYAN_CONFIG = {
     {
       id: "prop_city_branches_1",
       title: "شقة للبيع 65م عمارة مباني جديدة بتفرعات سيتي",
-      category: "family",
+      category: "ownership",
       price: "1,350,000 ج.م",
       status: "available",
       location: "تفرعات سيتي - عمارة مباني جديدة",
@@ -459,7 +459,7 @@ window.KAYAN_CONFIG = {
     {
       id: "prop_masnaa_sayed_1",
       title: "شقة للبيع 65م بمصنع سيد – تقسيم الحقوقيين",
-      category: "family",
+      category: "ownership",
       price: "850,000 ج.م",
       status: "available",
       location: "مصنع سيد – شارع تقسيم الحقوقيين",
@@ -473,7 +473,7 @@ window.KAYAN_CONFIG = {
     {
       id: "prop_tawba_mosque_1",
       title: "شقة للبيع 80م عند مسجد التوبة",
-      category: "family",
+      category: "ownership",
       price: "2,500,000 ج.م",
       status: "available",
       location: "عند مسجد التوبة - الدور الأول بلكونة",
@@ -485,6 +485,24 @@ window.KAYAN_CONFIG = {
       video: ""
     }
   ];
+
+  // أقسام القنوات الأربعة: تمليك / إيجار / مفروش وطلاب / محلات
+  const PROPERTY_CATEGORIES = {
+    ownership: "تمليك",
+    rent: "إيجار",
+    furnished: "مفروش وطلاب",
+    shops: "محلات"
+  };
+  function normalizeCategory(p){
+    const raw = String((p && p.category) || "").trim();
+    if(PROPERTY_CATEGORIES[raw]) return raw;
+    const text = [p && p.title, p && p.badge, p && p.location].filter(Boolean).join(" ");
+    if(/محل|محلات|تجاري/.test(text)) return "shops";
+    if(raw === "hotel" || raw === "student" || /مفروش|فرش|طالب|طلاب|فندقي/.test(text)) return "furnished";
+    if(/للإيجار|لايجار|إيجار|ايجار/.test(text) && !/للبيع|تمليك/.test(text)) return "rent";
+    return "ownership";
+  }
+  function categoryLabel(p){ return PROPERTY_CATEGORIES[normalizeCategory(p)] || "تمليك"; }
   let PROPS = DEFAULT_PROPERTIES.slice(), STUDENTS = [], REQUESTS = [], AD = EMPTY_AD;
   let loaded = false, isAdmin = false;
   const snaps = { properties: new Map(), students: new Map(), requests: new Map() };
@@ -625,7 +643,7 @@ window.KAYAN_CONFIG = {
     });
   }
 
-  function getProps(){ return PROPS; }
+  function getProps(){ return PROPS.map(p => ({...p, category: normalizeCategory(p)})); }
   function saveProps(p){ PROPS = p; syncTable("properties", p); }
   function getAd(){ return AD || EMPTY_AD; }
   function saveAd(a){
@@ -762,7 +780,8 @@ window.KAYAN_CONFIG = {
     document.querySelectorAll(".tab-btn").forEach(btn => {
       const f = btn.getAttribute("data-filter");
       const count = f === "all" ? props.length : props.filter(x => x.category === f).length;
-      btn.hidden = f !== "all" && count === 0;
+      btn.hidden = false; // الأقسام الأربعة ظاهرة دائماً حتى قبل وصول وحداتها
+      btn.title = count ? `${count} وحدة` : "لا توجد وحدات بعد";
       btn.classList.toggle("active", f === publicFilter);
       btn.setAttribute("aria-pressed", f === publicFilter ? "true" : "false");
     });
@@ -937,7 +956,7 @@ window.KAYAN_CONFIG = {
         </td>
         <td>
           <span style="color:var(--text-muted); font-size:0.85rem;">
-            ${p.category === 'hotel' ? 'أجنحة فندقية' : p.category === 'student' ? 'سكن طلابي VIP' : 'شقق عائلية'}
+            ${esc(categoryLabel(p))}
           </span>
         </td>
         <td><strong style="color:var(--gold-light); font-size:0.95rem;">${esc(p.price)}</strong></td>
@@ -1027,7 +1046,7 @@ window.KAYAN_CONFIG = {
     document.getElementById("admin-modal-title").innerText = "تعديل بيانات الشقة";
     document.getElementById("form-prop-id").value = item.id;
     document.getElementById("form-prop-title").value = item.title;
-    document.getElementById("form-prop-category").value = item.category;
+    document.getElementById("form-prop-category").value = normalizeCategory(item);
     document.getElementById("form-prop-price").value = item.price;
     document.getElementById("form-prop-status").value = item.status;
     document.getElementById("form-prop-location").value = item.location;
@@ -1518,7 +1537,7 @@ window.KAYAN_CONFIG = {
     const body = document.getElementById("property-detail-body");
     if(!p || !modal || !body) return;
     const wa = p.whatsapp || "201035418443";
-    const meta = [p.location ? "📍 " + p.location : "", p.area, p.rooms, p.baths].filter(Boolean);
+    const meta = [categoryLabel(p), p.location ? "📍 " + p.location : "", p.area, p.rooms, p.baths].filter(Boolean);
     body.innerHTML = `
       <div id="property-detail-media" class="prop-media${p.video ? "" : " no-video"}">
         <img src="${esc(safeImg(p.image))}" alt="${esc(p.title)}">
@@ -1581,6 +1600,8 @@ window.KAYAN_CONFIG = {
     if(thumb){ const main=document.getElementById("property-detail-photo"); if(main) main.src=thumb.dataset.detailPhoto; thumb.parentElement?.querySelectorAll("button").forEach(b=>b.classList.toggle("active", b===thumb)); return; }
     const book = e.target.closest("[data-detail-book]");
     if(!book) return;
+    const bookedProp = getProps().find(x => (x.title || "") === book.dataset.detailBook);
+    if(bookedProp) setBookingTab(bookedProp.category === "ownership" ? "own" : "rent");
     closePropertyDetail();
     const apartment = document.getElementById("booking-apartment");
     if(apartment) apartment.value = book.dataset.detailBook;

@@ -2521,9 +2521,10 @@ input[aria-invalid="true"]{border-color:#ef4444!important;outline:2px solid rgba
               <label for="hero-search-cat">نوع العقار</label>
               <select id="hero-search-cat">
                 <option value="all">جميع الأنواع</option>
-                <option value="hotel">شقق فندقية راقية</option>
-                <option value="student">سكن طلابي VIP</option>
-                <option value="family">شقق عائلية وبنتهاوس</option>
+                <option value="ownership">تمليك</option>
+                <option value="rent">إيجار</option>
+                <option value="furnished">مفروش وطلاب</option>
+                <option value="shops">محلات</option>
               </select>
             </div>
             <div class="search-field">
@@ -2634,14 +2635,15 @@ input[aria-invalid="true"]{border-color:#ef4444!important;outline:2px solid rgba
     <div class="section-head">
       <span class="section-subtitle">الوحدات المعروضة</span>
       <h2 class="section-title">اختر مسكنك أو استثمارك المفضل</h2>
-      <p class="section-desc">مجموعة متميزة من الشقق الفندقية والسكن الطلابي والعائلي المجهز بأحدث وسائل الراحة في أسيوط.</p>
+      <p class="section-desc">وحدات كيان سيتي في أسيوط: تمليك، إيجار، مفروش وطلاب، ومحلات — بالصور والفيديو لكل وحدة.</p>
     </div>
 
     <div class="filter-tabs">
       <button class="tab-btn active" data-filter="all">جميع الوحدات</button>
-      <button class="tab-btn" data-filter="hotel">أجنحة فندقية</button>
-      <button class="tab-btn" data-filter="student">سكن طلابي VIP</button>
-      <button class="tab-btn" data-filter="family">شقق عائلية فاخرة</button>
+      <button class="tab-btn" data-filter="ownership">تمليك</button>
+      <button class="tab-btn" data-filter="rent">إيجار</button>
+      <button class="tab-btn" data-filter="furnished">مفروش وطلاب</button>
+      <button class="tab-btn" data-filter="shops">محلات</button>
     </div>
 
     <!-- Dynamic Container -->
@@ -2821,9 +2823,10 @@ input[aria-invalid="true"]{border-color:#ef4444!important;outline:2px solid rgba
       <div class="footer-col">
         <h4>أنواع الوحدات</h4>
         <ul>
-          <li><a href="#properties" data-category-link="student">أجنحة الطلاب VIP</a></li>
-          <li><a href="#properties" data-category-link="hotel">شقق النيل الفندقية</a></li>
-          <li><a href="#properties" data-category-link="family">شقق عائلية وبنتهاوس</a></li>
+          <li><a href="#properties" data-category-link="ownership">شقق تمليك</a></li>
+          <li><a href="#properties" data-category-link="rent">شقق إيجار</a></li>
+          <li><a href="#properties" data-category-link="furnished">مفروش وطلاب</a></li>
+          <li><a href="#properties" data-category-link="shops">محلات إيجار وتمليك</a></li>
         </ul>
       </div>
 
@@ -3678,9 +3681,10 @@ input[aria-invalid="true"]{border-color:#ef4444!important;outline:2px solid rgba
         <div class="form-field-admin">
           <label>قسم / نوع العقار</label>
           <select id="form-prop-category">
-            <option value="hotel">أجنحة فندقية</option>
-            <option value="student">سكن طلابي VIP</option>
-            <option value="family">شقق عائلية فاخرة</option>
+            <option value="ownership">تمليك</option>
+            <option value="rent">إيجار</option>
+            <option value="furnished">مفروش وطلاب</option>
+            <option value="shops">محلات</option>
           </select>
         </div>
 
