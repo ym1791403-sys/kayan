@@ -51,6 +51,9 @@
             ".validate": "newData.isString() && newData.val().length <= 400000"
           }
         },
+        "description": {
+          ".validate": "newData.isString() && newData.val().length <= 2000"
+        },
         "whatsapp": {
           ".validate": "newData.isString() && newData.val().matches(/^[0-9]{10,15}$/)"
         },
