@@ -2332,10 +2332,54 @@ window.KAYAN_CONFIG = {
       </div>
     `);
 
+  function captureVideoThumbnail(src){
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = (val) => { if(!done){ done = true; clearTimeout(tid); try { v.pause(); v.removeAttribute("src"); v.load(); } catch(_){} resolve(val || ""); } };
+      const v = document.createElement("video");
+      v.muted = true;
+      v.playsInline = true;
+      v.preload = "auto";
+      const tid = setTimeout(() => finish(""), 5000);
+      v.onerror = () => finish("");
+      v.onloadeddata = () => {
+        try {
+          const target = (v.duration && isFinite(v.duration) && v.duration > 0.8) ? Math.min(1.0, v.duration / 3) : 0.1;
+          v.currentTime = target;
+        } catch(_){ finish(""); }
+      };
+      v.onseeked = () => {
+        try {
+          if(!v.videoWidth || !v.videoHeight) return finish("");
+          const MAX = 800;
+          const k = Math.min(1, MAX / Math.max(v.videoWidth, v.videoHeight));
+          const c = document.createElement("canvas");
+          c.width = Math.max(1, Math.round(v.videoWidth * k));
+          c.height = Math.max(1, Math.round(v.videoHeight * k));
+          const ctx = c.getContext("2d");
+          ctx.drawImage(v, 0, 0, c.width, c.height);
+          let q = 0.75, out = c.toDataURL("image/jpeg", q);
+          while(out.length > 220000 && q > 0.35){ q -= 0.1; out = c.toDataURL("image/jpeg", q); }
+          finish(out.length <= 360000 ? out : "");
+        } catch(_){ finish(""); }
+      };
+      v.src = src;
+    });
+  }
+
     const finishSuccess = (url, msg) => {
       if(isStale()) return;
       videoUploadInProgress = false;
       setPropVideo(url, localPreviewUrl);
+      const curImg = (document.getElementById("form-prop-image")?.value || "").trim();
+      if(!curImg || curImg === PH){
+        captureVideoThumbnail(localPreviewUrl).then(thumb => {
+          if(thumb && !isStale()){
+            const nowImg = (document.getElementById("form-prop-image")?.value || "").trim();
+            if(!nowImg || nowImg === PH) setPropImage(thumb);
+          }
+        });
+      }
       showMsg(`<div style="color:#10b981; font-weight:bold; margin-top:4px;">${msg}</div>`);
       showToast("تم رفع الفيديو بنجاح! اضغط حفظ ونشر الشقة 🎥");
     };
@@ -2687,6 +2731,8 @@ window.KAYAN_CONFIG = {
     const props = PROPS.map(p => ({...p}));
     let replacedVideo = "";
 
+    const rawImg = document.getElementById("form-prop-image").value.trim();
+    const safeImgVal = (rawImg && rawImg !== PH) ? (safeUrl(rawImg) || safeImg(rawImg)) : "";
     const newObj = {
       id: id || "prop_" + Date.now(),
       title: sanitizeInput(document.getElementById("form-prop-title").value, 120),
@@ -2698,7 +2744,7 @@ window.KAYAN_CONFIG = {
       rooms: sanitizeInput(document.getElementById("form-prop-rooms").value, 60),
       baths: sanitizeInput(document.getElementById("form-prop-baths").value, 60),
       badge: sanitizeInput(document.getElementById("form-prop-badge").value, 60) || (document.getElementById("form-prop-status").value === "sold" ? "تم البيع" : "متاح للحجز"),
-      image: safeUrl(document.getElementById("form-prop-image").value.trim()) || safeImg(document.getElementById("form-prop-image").value.trim()),
+      image: safeImgVal === PH ? "" : safeImgVal,
       video: vidVal
     };
 
@@ -2710,6 +2756,9 @@ window.KAYAN_CONFIG = {
         const keep = {};
         ["images","gallery","whatsapp","description"].forEach(k => { if(props[idx][k] !== undefined) keep[k] = props[idx][k]; });
         props[idx] = { ...keep, ...newObj };
+        // وضع الشقة المعدلة في المقدمة حتى تظهر فوراً بره وبعد تحديث الصفحة
+        const [moved] = props.splice(idx, 1);
+        props.unshift(moved);
       } else {
         props.unshift(newObj);
       }
@@ -2717,6 +2766,8 @@ window.KAYAN_CONFIG = {
       props.unshift(newObj);
     }
 
+    const prevCreatedAt = created.properties.get(newObj.id);
+    created.properties.set(newObj.id, Date.now());
     const submitBtn = addForm.querySelector('button[type="submit"]');
     const submitLabel = submitBtn ? submitBtn.textContent : "";
     if(submitBtn){ submitBtn.disabled = true; submitBtn.textContent = "جارٍ الحفظ والنشر..."; }
@@ -2739,6 +2790,8 @@ window.KAYAN_CONFIG = {
     } catch(err){
       console.error("property save error:", err);
       PROPS = beforeProps;
+      if(prevCreatedAt === undefined) created.properties.delete(newObj.id);
+      else created.properties.set(newObj.id, prevCreatedAt);
       renderAdminTable();
       renderPublicProperties();
       const reason = err && err.message ? (" (" + err.message + ")") : "";
@@ -4203,21 +4256,52 @@ window.KAYAN_CONFIG = {
     if(!isAdmin) return;
     excelRows = [];
     if(db){
+      let loadedFromRest = false;
       try {
-        const snap = await new Promise((res, rej) => {
-          db.ref("journal_entries").once("value", res, rej);
-        });
-        if(snap && snap.exists()){
-          snap.forEach(child => {
-            const val = child.val();
-            // تصفية أي عينات تجريبية قديمة
-            if(val && typeof val === "object" && child.key !== "j_init_1" && val.name !== "حجز وحدة سكنية VIP"){
-              excelRows.push({ id: child.key, ...val });
-            }
-          });
+        const user = auth && auth.currentUser;
+        const base = (FB.databaseURL || "").replace(/\/$/, "");
+        if(user && base){
+          const tok = await user.getIdToken(false).catch(() => "");
+          if(tok){
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), 10000);
+            try {
+              const r = await fetch(base + "/journal_entries.json?auth=" + encodeURIComponent(tok), { signal: ctrl.signal, cache: "no-store" });
+              if(!r.ok) throw new Error("rest " + r.status);
+              const val = await r.json();
+              if(val && typeof val === "object"){
+                Object.keys(val).forEach(k => {
+                  const row = val[k];
+                  if(row && typeof row === "object" && k !== "j_init_1" && row.name !== "حجز وحدة سكنية VIP"){
+                    excelRows.push({ id: k, ...row });
+                  }
+                });
+              }
+              loadedFromRest = true;
+            } finally { clearTimeout(timer); }
+          }
         }
       } catch(err){
-        console.warn("Could not read journal from Firebase:", err);
+        console.warn("journal REST load failed, SDK fallback:", err);
+      }
+      if(!loadedFromRest){
+        try {
+          const snap = await Promise.race([
+            db.ref("journal_entries").once("value"),
+            new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 10000))
+          ]);
+          if(snap && snap.exists()){
+            snap.forEach(child => {
+              const val = child.val();
+              // تصفية أي عينات تجريبية قديمة
+              if(val && typeof val === "object" && child.key !== "j_init_1" && val.name !== "حجز وحدة سكنية VIP"){
+                excelRows.push({ id: child.key, ...val });
+              }
+            });
+          }
+        } catch(err){
+          console.warn("Could not read journal from Firebase:", err);
+        }
       }
     }
 
