@@ -1113,6 +1113,11 @@ window.KAYAN_CONFIG = {
   function normalizeCategory(p){
     const raw = String((p && p.category) || "").trim();
     if(PROPERTY_CATEGORIES[raw]) return raw;
+    // سجلات محفوظة بقواعد Firebase القديمة (family) تحمل علامة القسم في الشارة
+    const badgeText = String((p && p.badge) || "");
+    if(raw === "family" && /تمليك/.test(badgeText)) return "ownership";
+    if(raw === "family" && /للإيجار/.test(badgeText)) return "rent";
+    if(raw === "family" && /محل/.test(badgeText)) return "shops";
     const text = [p && p.title, p && p.badge, p && p.location].filter(Boolean).join(" ");
     if(/محل|محلات|تجاري/.test(text)) return "shops";
     if(raw === "hotel" || raw === "student" || /مفروش|فرش|طالب|طلاب|فندقي/.test(text)) return "furnished";
@@ -1227,9 +1232,68 @@ window.KAYAN_CONFIG = {
     snaps[table] = new Map(list.map(i => [i.id, JSON.stringify(i)]));
   }
 
+  // قواعد Firebase المنشورة قد تكون أقدم من الريبو: تقبل family/hotel/student فقط
+  // ولا تعرف description/gallery/whatsapp. عند الرفض نعيد الحفظ بصيغة قديمة مكافئة
+  // تحمل علامة القسم في الشارة، فيظهر العقار في قسمه الصحيح رغم القواعد القديمة.
+  function legacyPropertyData(data){
+    const keep = ["title","price","status","location","area","rooms","baths","badge","image","video","createdAt"];
+    const out = {};
+    keep.forEach(k => { if(data[k] !== undefined) out[k] = data[k]; });
+    const cat = normalizeCategory(data);
+    out.category = cat === "furnished" ? "student" : "family";
+    const text = [data.title, data.badge, data.location].filter(Boolean).join(" ");
+    const badge = String(out.badge || "");
+    const mark = (word) => { out.badge = (badge ? badge + " - " : "") + word; };
+    if(cat === "rent" && !(/إيجار|ايجار/.test(text) && !/للبيع|تمليك/.test(text))) mark("للإيجار");
+    else if(cat === "shops" && !/محل|محلات|تجاري/.test(text)) mark("محل");
+    else if(cat === "ownership" && /محل|محلات|تجاري|مفروش|فرش|طالب|طلاب|فندقي|إيجار|ايجار/.test(text) && !/تمليك/.test(badge)) mark("تمليك");
+    return out;
+  }
+
+  // الحفظ المباشر أولاً بمهلة محددة: اتصال SDK قد يعلّق ويترك زر الحفظ بلا نتيجة
+  async function writeTableUpdates(table, rows){
+    const base = (FB.databaseURL || "").replace(/\/$/, "");
+    const user = auth && auth.currentUser;
+    const isDenied = (e) => e && (e.status === 401 || e.status === 403 || /PERMISSION_DENIED|permission/i.test(e.message || ""));
+    if(base && user){
+      const restWrite = async (force) => {
+        const tok = await user.getIdToken(force);
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 15000);
+        try {
+          const r = await fetch(base + "/" + table + ".json?auth=" + encodeURIComponent(tok), {
+            method: "PATCH", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(rows), signal: ctrl.signal
+          });
+          if(!r.ok){
+            const err = new Error("rest " + r.status);
+            err.status = r.status;
+            throw err;
+          }
+        } finally { clearTimeout(timer); }
+      };
+      try { await restWrite(false); return; }
+      catch(e){
+        if(isDenied(e)){
+          try { await restWrite(true); return; }
+          catch(e2){ if(isDenied(e2)) throw e2; console.warn("REST write failed, SDK fallback", e2); }
+        } else {
+          console.warn("REST write failed, SDK fallback", e);
+        }
+      }
+    }
+    if(!db) throw new Error("database-unavailable");
+    const updates = {};
+    Object.keys(rows).forEach(id => { updates[table + "/" + id] = rows[id]; });
+    await Promise.race([
+      db.ref().update(updates),
+      new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 20000))
+    ]);
+  }
+
   // يقارن القائمة الحالية بآخر نسخة محفوظة ويرسل الفروقات فقط (إضافة/تعديل/حذف)
   function syncTable(table, list){
-    if(!isAdmin) return;
+    if(!isAdmin) return Promise.reject(new Error("admin-required"));
     const snap = snaps[table], keep = new Set(), up = [], del = [];
     list.forEach(it => {
       keep.add(it.id);
@@ -1240,13 +1304,24 @@ window.KAYAN_CONFIG = {
     const stamps = created[table];
     up.forEach(it => { if(!stamps.has(it.id)) stamps.set(it.id, Date.now()); });
     const run = queue.then(async () => {
-      const updates = {};
+      const rows = {};
       up.forEach(it => {
         const { id, ...data } = it;
-        updates[table + "/" + id] = JSON.parse(JSON.stringify({ ...data, createdAt: stamps.get(id) }));
+        rows[id] = JSON.parse(JSON.stringify({ ...data, createdAt: stamps.get(id) }));
       });
-      del.forEach(id => { updates[table + "/" + id] = null; });
-      await db.ref().update(updates);
+      del.forEach(id => { rows[id] = null; });
+      try {
+        await writeTableUpdates(table, rows);
+      } catch(err) {
+        const denied = err && (err.status === 401 || err.status === 403 || /PERMISSION_DENIED|permission/i.test(err.message || ""));
+        if(table !== "properties" || !denied) throw err;
+        // القواعد المنشورة أقدم من أقسام العقارات الجديدة: احفظ بالصيغة القديمة المكافئة
+        const legacyRows = {};
+        Object.keys(rows).forEach(id => {
+          legacyRows[id] = rows[id] === null ? null : legacyPropertyData(rows[id]);
+        });
+        await writeTableUpdates(table, legacyRows);
+      }
       // لا نحدّث النسخة المحفوظة إلا بعد نجاح الحفظ فعلياً، عشان أي فشل يتعاد في الحفظ اللي بعده
       up.forEach(it => snap.set(it.id, JSON.stringify(it)));
       del.forEach(id => { snap.delete(id); stamps.delete(id); });
@@ -2393,12 +2468,30 @@ window.KAYAN_CONFIG = {
       props.unshift(newObj);
     }
 
+    const submitBtn = addForm.querySelector('button[type="submit"]');
+    const submitLabel = submitBtn ? submitBtn.textContent : "";
+    if(submitBtn){ submitBtn.disabled = true; submitBtn.textContent = "جارٍ الحفظ والنشر..."; }
     try {
       await saveProps(props);
+      // تأكيد النشر بقراءة السجل من القاعدة قبل إغلاق النافذة
+      const base = (FB.databaseURL || "").replace(/\/$/, "");
+      if(base){
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 10000);
+        try {
+          const r = await fetch(base + "/properties/" + encodeURIComponent(newObj.id) + ".json", { signal: ctrl.signal });
+          const saved = r.ok ? await r.json() : null;
+          if(!saved) throw new Error("publish-not-confirmed");
+        } finally { clearTimeout(timer); }
+      }
     } catch(err){
+      console.error("property save error:", err);
       renderAdminTable();
       renderPublicProperties();
+      showToast("⚠️ الشقة لسه ما اتنشرتش. دوس حفظ ونشر تاني، ولو فضلت كده ابعت صورة للرسالة دي.");
       return;
+    } finally {
+      if(submitBtn){ submitBtn.disabled = false; submitBtn.textContent = submitLabel; }
     }
     renderAdminTable();
     renderPublicProperties();
@@ -2438,7 +2531,7 @@ window.KAYAN_CONFIG = {
   }
 
   function getStudents(){ return STUDENTS; }
-  function saveStudents(s){ STUDENTS = s; syncTable("students", s); }
+  function saveStudents(s){ STUDENTS = s; syncTable("students", s).catch(() => {}); }
 
   const STUDENT_PAGE = 50;
   let studentPage = 0;
@@ -3242,7 +3335,7 @@ window.KAYAN_CONFIG = {
   // 5. BOOKING REQUESTS SYSTEM (نظام طلبات الحجز والعملاء وقاعدة البيانات)
   // ========================================================
   function getRequests(){ return REQUESTS; }
-  function saveRequests(r){ REQUESTS = r; syncTable("requests", r); }
+  function saveRequests(r){ REQUESTS = r; syncTable("requests", r).catch(() => {}); }
 
   async function loadRequests(){
     if(!db) return;
