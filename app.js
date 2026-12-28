@@ -1291,6 +1291,37 @@ window.KAYAN_CONFIG = {
     ]);
   }
 
+  // قراءة سجل واحد من القاعدة للتأكد أن الحفظ/الحذف تم فعلاً قبل إعلان النجاح
+  async function readDbRecord(table, id){
+    const base = (FB.databaseURL || "").replace(/\/$/, "");
+    if(!base) return undefined;
+    const user = auth && auth.currentUser;
+    const tok = user ? await user.getIdToken().catch(() => "") : "";
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 10000);
+    try {
+      const r = await fetch(base + "/" + table + "/" + encodeURIComponent(id) + ".json" + (tok ? "?auth=" + encodeURIComponent(tok) : ""), { signal: ctrl.signal });
+      if(!r.ok) throw new Error("rest " + r.status);
+      return await r.json();
+    } finally { clearTimeout(timer); }
+  }
+
+  // حذف شقة نهائياً: علامة حذف في القاعدة تمنع رجوعها من قائمة الكود بعد الريفريش
+  async function deletePropertyForever(id){
+    await queue.catch(() => {});
+    const tombstone = {
+      title: "محذوف", category: "family", price: "", status: "sold",
+      location: "", area: "", rooms: "", baths: "", badge: "__deleted__",
+      image: "", video: "", createdAt: Date.now()
+    };
+    await writeTableUpdates("properties", { [id]: tombstone });
+    const saved = await readDbRecord("properties", id);
+    if(!saved || saved.badge !== "__deleted__") throw new Error("delete-not-confirmed");
+    snaps.properties.delete(id);
+    created.properties.delete(id);
+    PROPS = PROPS.filter(p => p.id !== id);
+  }
+
   // يقارن القائمة الحالية بآخر نسخة محفوظة ويرسل الفروقات فقط (إضافة/تعديل/حذف)
   function syncTable(table, list){
     if(!isAdmin) return Promise.reject(new Error("admin-required"));
@@ -1372,16 +1403,14 @@ window.KAYAN_CONFIG = {
         restProps,
         db.ref("settings/ad_banner").get().catch(() => ({ val: () => null }))
       ]);
-      if(props && props.length > 0){
-        const existingIds = new Set(props.map(p => p.id));
-        const missingDefaults = DEFAULT_PROPERTIES.filter(dp => !existingIds.has(dp.id));
-        if(missingDefaults.length > 0){
-          props.unshift(...missingDefaults);
-        }
-        PROPS = props;
-      } else {
-        PROPS = DEFAULT_PROPERTIES.slice();
-      }
+      // علامات الحذف: شقة محذوفة من الأدمن تترك سجلاً بشارة __deleted__ في القاعدة،
+      // وإلا رجعت بعد الريفريش لأن أغلب الشقق مكتوبة أصلاً في الكود وتُدمج عند كل تحميل
+      const dbProps = props || [];
+      const deletedIds = new Set(dbProps.filter(p => p.badge === "__deleted__").map(p => p.id));
+      const visibleProps = dbProps.filter(p => p.badge !== "__deleted__");
+      const existingIds = new Set(visibleProps.map(p => p.id));
+      const missingDefaults = DEFAULT_PROPERTIES.filter(dp => !existingIds.has(dp.id) && !deletedIds.has(dp.id));
+      PROPS = [...missingDefaults, ...visibleProps];
       setSnap("properties", PROPS);
       const adVal = ad.val();
       if(adVal){
@@ -1717,24 +1746,37 @@ window.KAYAN_CONFIG = {
   window.adminDeleteProp = function(id){
     const prop = getProps().find(p => p.id === id);
     const title = prop && prop.title ? `الشقة "${prop.title}"` : "هذه الشقة";
-    requestDeleteWithPassword(`هل أنت متأكد من رغبتك في حذف ${title} نهائياً؟`, () => {
-      let props = PROPS.map(p => ({...p}));
-      props = props.filter(p => p.id !== id);
-      saveProps(props);
+    requestDeleteWithPassword(`هل أنت متأكد من رغبتك في حذف ${title} نهائياً؟`, async () => {
+      try {
+        await deletePropertyForever(id);
+      } catch(err){
+        console.error("property delete error:", err);
+        showToast("⚠️ الشقة لسه ما اتحذفتش. جرّب تاني، ولو فضلت كده ابعت صورة للرسالة دي.");
+        return;
+      }
       if(prop && prop.video) deleteRtdbVideo(prop.video);
       renderAdminTable();
       renderPublicProperties();
-      showToast("تم حذف الشقة بنجاح بعد التحقق من كلمة السر!");
+      showToast("تم حذف الشقة نهائياً بعد التحقق من كلمة السر!");
     });
   };
 
   // Admin: Clear All Units (Start from Scratch)
   document.getElementById("btn-clear-all-units")?.addEventListener("click", () => {
-    requestDeleteWithPassword("تحذير أمني شديد: هل أنت متأكد من رغبتك في مسح كافة الشقق المسجلة من الصفر؟", () => {
-      saveProps([]);
+    requestDeleteWithPassword("تحذير أمني شديد: هل أنت متأكد من رغبتك في مسح كافة الشقق المسجلة من الصفر؟", async () => {
+      try {
+        const ids = PROPS.map(p => p.id);
+        for(const pid of ids) await deletePropertyForever(pid);
+      } catch(err){
+        console.error("clear properties error:", err);
+        renderAdminTable();
+        renderPublicProperties();
+        showToast("⚠️ المسح ما كملش. جرّب تاني.");
+        return;
+      }
       renderAdminTable();
       renderPublicProperties();
-      showToast("تم مسح كافة الوحدات بنجاح بعد التحقق من كلمة السر!");
+      showToast("تم مسح كافة الوحدات نهائياً بعد التحقق من كلمة السر!");
     });
   });
 
@@ -2531,7 +2573,7 @@ window.KAYAN_CONFIG = {
   }
 
   function getStudents(){ return STUDENTS; }
-  function saveStudents(s){ STUDENTS = s; syncTable("students", s).catch(() => {}); }
+  function saveStudents(s){ STUDENTS = s; return syncTable("students", s); }
 
   const STUDENT_PAGE = 50;
   let studentPage = 0;
@@ -2559,7 +2601,7 @@ window.KAYAN_CONFIG = {
     if(!st) return;
     if(!st.months) st.months = {};
     st.months[monthKey] = !st.months[monthKey];
-    saveStudents(list);
+    saveStudents(list).catch(() => {});
     renderStudentsTable();
     const statusText = st.months[monthKey] ? "تم تسجيل سداد" : "تم إلغاء سداد";
     showToast(`${statusText} شهر ${monthKey} للطالب: ${esc(st.name)}`);
@@ -2741,12 +2783,22 @@ window.KAYAN_CONFIG = {
   window.adminDeleteStudent = function(id){
     const st = getStudents().find(s => s.id === id);
     const name = st && st.name ? `الطالب "${st.name}"` : "هذا الطالب";
-    requestDeleteWithPassword(`هل أنت متأكد من رغبتك في حذف ${name} من السجل نهائياً؟`, () => {
-      let list = getStudents();
-      list = list.filter(s => s.id !== id);
-      saveStudents(list);
+    requestDeleteWithPassword(`هل أنت متأكد من رغبتك في حذف ${name} من السجل نهائياً؟`, async () => {
+      const before = getStudents().slice();
+      let list = getStudents().filter(s => s.id !== id);
+      try {
+        await saveStudents(list);
+        const stillThere = await readDbRecord("students", id);
+        if(stillThere) throw new Error("delete-not-confirmed");
+      } catch(err){
+        console.error("student delete error:", err);
+        STUDENTS = before;
+        renderStudentsTable();
+        showToast("⚠️ الطالب لسه ما اتحذفش. جرّب تاني.");
+        return;
+      }
       renderStudentsTable();
-      showToast("تم حذف الطالب من السجل بنجاح بعد التحقق من كلمة السر!");
+      showToast("تم حذف الطالب من السجل نهائياً بعد التحقق من كلمة السر!");
     });
   };
 
@@ -2811,7 +2863,7 @@ window.KAYAN_CONFIG = {
         list.unshift(newStudent);
       }
 
-      saveStudents(list);
+      saveStudents(list).catch(() => {});
       renderStudentsTable();
       studentModal.classList.remove("open");
       showToast(id ? "تم حفظ وتعديل بيانات الطالب بنجاح!" : "تمت إضافة الطالب الجديد إلى السجل بنجاح!");
@@ -2820,10 +2872,19 @@ window.KAYAN_CONFIG = {
 
   // Clear All Students (مؤمن بكلمة سر لوحة التحكم في فايربيس)
   document.getElementById("btn-clear-all-students")?.addEventListener("click", () => {
-    requestDeleteWithPassword("تحذير أمني شديد جداً: هل أنت متأكد من رغبتك في مسح كافة الطلاب المسجلين بالكامل من السجل؟", () => {
-      saveStudents([]);
+    requestDeleteWithPassword("تحذير أمني شديد جداً: هل أنت متأكد من رغبتك في مسح كافة الطلاب المسجلين بالكامل من السجل؟", async () => {
+      const before = getStudents().slice();
+      try {
+        await saveStudents([]);
+      } catch(err){
+        console.error("clear students error:", err);
+        STUDENTS = before;
+        renderStudentsTable();
+        showToast("⚠️ المسح ما كملش. جرّب تاني.");
+        return;
+      }
       renderStudentsTable();
-      showToast("تم مسح جميع بيانات الطلاب بنجاح بعد التحقق من كلمة السر!");
+      showToast("تم مسح جميع بيانات الطلاب نهائياً بعد التحقق من كلمة السر!");
     });
   });
 
@@ -3258,6 +3319,7 @@ window.KAYAN_CONFIG = {
           await auth.setPersistence(firebase.auth.Auth.Persistence.SESSION); await auth.signInWithEmailAndPassword(CFG.ADMIN_EMAIL, pass);
         }
 
+        await refreshAdminState(auth.currentUser);
         deleteModalSubmit.disabled = false;
         deleteModalSubmit.textContent = "تأكيد الحذف نهائياً";
         const actionToRun = pendingDeleteAction;
@@ -3335,7 +3397,7 @@ window.KAYAN_CONFIG = {
   // 5. BOOKING REQUESTS SYSTEM (نظام طلبات الحجز والعملاء وقاعدة البيانات)
   // ========================================================
   function getRequests(){ return REQUESTS; }
-  function saveRequests(r){ REQUESTS = r; syncTable("requests", r).catch(() => {}); }
+  function saveRequests(r){ REQUESTS = r; return syncTable("requests", r); }
 
   async function loadRequests(){
     if(!db) return;
@@ -3503,7 +3565,7 @@ window.KAYAN_CONFIG = {
     const item = list.find(r => r.id === reqId);
     if(item){
       item.status = newStatus;
-      saveRequests(list);
+      saveRequests(list).catch(() => {});
       updateRequestsBadge();
       showToast("تم تحديث حالة الطلب بنجاح!");
     }
@@ -3515,19 +3577,43 @@ window.KAYAN_CONFIG = {
     const reqId = btn.dataset.reqId;
     const item = getRequests().find(r => r.id === reqId);
     const label = item && item.name ? `طلب العميل "${item.name}"` : "هذا الطلب";
-    requestDeleteWithPassword(`هل أنت متأكد من حذف ${label} نهائياً؟`, () => {
+    requestDeleteWithPassword(`هل أنت متأكد من حذف ${label} نهائياً؟`, async () => {
+      const before = getRequests().slice();
       let list = getRequests().filter(r => r.id !== reqId);
-      saveRequests(list);
+      try {
+        await saveRequests(list);
+        const stillThere = await readDbRecord("requests", reqId);
+        if(stillThere) throw new Error("delete-not-confirmed");
+      } catch(err){
+        console.error("request delete error:", err);
+        REQUESTS = before;
+        renderRequestsTable();
+        updateRequestsBadge();
+        showToast("⚠️ الطلب لسه ما اتحذفش. جرّب تاني، ولو فضل كده ابعت صورة للرسالة دي.");
+        return;
+      }
       renderRequestsTable();
-      showToast("تم حذف الطلب بنجاح بعد التحقق من كلمة السر!");
+      updateRequestsBadge();
+      showToast("تم حذف الطلب نهائياً بعد التحقق من كلمة السر!");
     });
   });
 
   document.getElementById("btn-clear-all-requests")?.addEventListener("click", () => {
-    requestDeleteWithPassword("تحذير: هل أنت متأكد من مسح جميع طلبات الحجز والاستفسارات الواردة؟", () => {
-      saveRequests([]);
+    requestDeleteWithPassword("تحذير: هل أنت متأكد من مسح جميع طلبات الحجز والاستفسارات الواردة؟", async () => {
+      const before = getRequests().slice();
+      try {
+        await saveRequests([]);
+      } catch(err){
+        console.error("clear requests error:", err);
+        REQUESTS = before;
+        renderRequestsTable();
+        updateRequestsBadge();
+        showToast("⚠️ المسح ما كملش. جرّب تاني.");
+        return;
+      }
       renderRequestsTable();
-      showToast("تم مسح كافة الطلبات بنجاح!");
+      updateRequestsBadge();
+      showToast("تم مسح كافة الطلبات نهائياً!");
     });
   });
 
