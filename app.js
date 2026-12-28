@@ -12,7 +12,10 @@ window.KAYAN_CONFIG = {
     appId: "1:275317091922:web:60e95ecb19caad26dd798b"
   },
   // إيميل داخلي ثابت لحساب المدير في Firebase Authentication (الدخول بكلمة مرور المدير المحددة في Firebase فقط).
-  ADMIN_EMAIL: "admin@kayancity.com"
+  ADMIN_EMAIL: "admin@kayancity.com",
+  // App Check: الصق Site key بتاع reCAPTCHA v3 هنا بعد تسجيله في Firebase Console.
+  // سيبه فاضي لحد ما تسجّل التطبيق؛ تفعيل Enforce قبل وضع المفتاح واختبار الموقع هيقطع البيانات.
+  APPCHECK_SITE_KEY: ""
 };
 
 // ========================================================
@@ -347,6 +350,27 @@ window.KAYAN_CONFIG = {
   const CFG = window.KAYAN_CONFIG || {};
   const FB = CFG.FIREBASE || {};
   const fbApp = (FB.apiKey && FB.projectId && window.firebase) ? firebase.initializeApp(FB) : null;
+  // App Check (اختياري لحد ما يتحط Site key): من غير مفتاح الموقع يشتغل زي ما هو.
+  let appCheck = null;
+  try {
+    if(fbApp && CFG.APPCHECK_SITE_KEY && firebase.appCheck){
+      appCheck = firebase.appCheck();
+      appCheck.activate(new firebase.appCheck.ReCaptchaV3Provider(CFG.APPCHECK_SITE_KEY), true);
+    }
+  } catch(e){ console.warn("App Check init failed", e); appCheck = null; }
+  // طلبات RTDB REST لازم تحمل توكن App Check، وإلا Enforce هيمنعها حتى لو SDK شغال.
+  async function firebaseRestFetch(url, options){
+    const opts = Object.assign({}, options || {});
+    if(appCheck){
+      try {
+        const result = await appCheck.getToken(false);
+        if(result && result.token){
+          opts.headers = Object.assign({}, opts.headers || {}, { "X-Firebase-AppCheck": result.token });
+        }
+      } catch(e){ console.warn("App Check token failed", e); }
+    }
+    return fetch(url, opts);
+  }
   const db = fbApp ? firebase.database() : null;
   const auth = fbApp ? firebase.auth() : null;
   const created = { properties: new Map(), students: new Map(), requests: new Map() }; // وقت الإنشاء لترتيب الأحدث أولاً
@@ -1260,7 +1284,7 @@ window.KAYAN_CONFIG = {
         const ctrl = new AbortController();
         const timer = setTimeout(() => ctrl.abort(), 15000);
         try {
-          const r = await fetch(base + "/" + table + ".json?auth=" + encodeURIComponent(tok), {
+          const r = await firebaseRestFetch(base + "/" + table + ".json?auth=" + encodeURIComponent(tok), {
             method: "PATCH", headers: { "Content-Type": "application/json" },
             body: JSON.stringify(rows), signal: ctrl.signal
           });
@@ -1304,7 +1328,7 @@ window.KAYAN_CONFIG = {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 10000);
     try {
-      const r = await fetch(base + "/" + table + "/" + encodeURIComponent(id) + ".json" + (tok ? "?auth=" + encodeURIComponent(tok) : ""), { signal: ctrl.signal });
+      const r = await firebaseRestFetch(base + "/" + table + "/" + encodeURIComponent(id) + ".json" + (tok ? "?auth=" + encodeURIComponent(tok) : ""), { signal: ctrl.signal });
       if(!r.ok) throw new Error("rest " + r.status);
       return await r.json();
     } finally { clearTimeout(timer); }
@@ -1399,7 +1423,7 @@ window.KAYAN_CONFIG = {
     try {
       const restProps = (async () => {
         try {
-          const r = await fetch(FB.databaseURL.replace(/\/$/, "") + "/properties.json", { cache: "no-store" });
+          const r = await firebaseRestFetch(FB.databaseURL.replace(/\/$/, "") + "/properties.json", { cache: "no-store" });
           if(!r.ok) throw new Error("rest " + r.status);
           const val = await r.json() || {};
           created.properties = new Map();
@@ -1452,7 +1476,7 @@ window.KAYAN_CONFIG = {
       const user = auth && auth.currentUser;
       if(!user) throw new Error("no-auth");
       const tok = await user.getIdToken(true);
-      const r = await fetch(FB.databaseURL.replace(/\/$/, "") + "/students.json?auth=" + encodeURIComponent(tok));
+      const r = await firebaseRestFetch(FB.databaseURL.replace(/\/$/, "") + "/students.json?auth=" + encodeURIComponent(tok));
       if(!r.ok) throw new Error("rest " + r.status);
       const val = await r.json() || {};
       STUDENTS = Object.keys(val).filter(id => val[id] && typeof val[id] === "object" && !Array.isArray(val[id]))
@@ -1683,7 +1707,8 @@ window.KAYAN_CONFIG = {
     let avail = 0;
     let res = 0;
     let sold = 0;
-    let totalVal = 0;
+    let ownershipVal = 0;
+    let rentVal = 0;
     let soldVal = 0;
 
     if(props.length === 0){
@@ -1696,7 +1721,9 @@ window.KAYAN_CONFIG = {
       else if(p.status === "sold") sold++;
 
       const num = parseInt((String(p.price || "").replace(/,/g, "").match(/\d+/) || ["0"])[0], 10) || 0;
-      totalVal += num;
+      // التمليك سعر بيع إجمالي، والإيجار/المفروش/المحلات قيمة إيجارية؛ ما يتجمعوش في رقم واحد.
+      if(p.category === "ownership") ownershipVal += num;
+      else rentVal += num;
       if(p.status === "sold" || p.status === "reserved") soldVal += num;
 
       const tr = document.createElement("tr");
@@ -1743,7 +1770,10 @@ window.KAYAN_CONFIG = {
     document.getElementById("kpi-res-units").innerText = res;
     document.getElementById("kpi-sold-units").innerText = sold;
 
-    document.getElementById("stats-total-val").innerText = totalVal.toLocaleString() + " ج.م";
+    const statsRentEl = document.getElementById("stats-rent-val");
+    const statsOwnershipEl = document.getElementById("stats-ownership-val");
+    if(statsRentEl) statsRentEl.innerText = rentVal.toLocaleString() + " ج.م";
+    if(statsOwnershipEl) statsOwnershipEl.innerText = ownershipVal.toLocaleString() + " ج.م";
     document.getElementById("stats-sold-val").innerText = soldVal.toLocaleString() + " ج.م";
     const occ = total > 0 ? Math.round(((res + sold) / total) * 100) : 0;
     document.getElementById("stats-occupancy").innerText = occ + "%";
@@ -2046,7 +2076,7 @@ window.KAYAN_CONFIG = {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 15000);
     try {
-      const r = await fetch(base + "/" + path + ".json?auth=" + encodeURIComponent(tok), {
+      const r = await firebaseRestFetch(base + "/" + path + ".json?auth=" + encodeURIComponent(tok), {
         method: method || "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),
@@ -2215,7 +2245,7 @@ window.KAYAN_CONFIG = {
     try {
       const ctrl = new AbortController();
       const tid = setTimeout(() => ctrl.abort(), 1500);
-      const res = await fetch("https://firebasestorage.googleapis.com/v0/b/" + bucket + "/o?maxResults=1", {
+      const res = await firebaseRestFetch("https://firebasestorage.googleapis.com/v0/b/" + bucket + "/o?maxResults=1", {
         method: "GET",
         signal: ctrl.signal
       });
@@ -2779,7 +2809,7 @@ window.KAYAN_CONFIG = {
         const ctrl = new AbortController();
         const timer = setTimeout(() => ctrl.abort(), 10000);
         try {
-          const r = await fetch(base + "/properties/" + encodeURIComponent(newObj.id) + ".json", { signal: ctrl.signal, cache: "no-store" });
+          const r = await firebaseRestFetch(base + "/properties/" + encodeURIComponent(newObj.id) + ".json", { signal: ctrl.signal, cache: "no-store" });
           const saved = r.ok ? await r.json() : null;
           if(!saved) throw new Error("publish-not-confirmed");
           if(newObj.video && String(saved.video || "").trim() !== newObj.video){
@@ -3713,7 +3743,7 @@ window.KAYAN_CONFIG = {
       const timer = setTimeout(() => ctrl.abort(), 10000);
       let val;
       try {
-        const r = await fetch(FB.databaseURL.replace(/\/$/, "") + "/requests.json?auth=" + encodeURIComponent(tok), { signal: ctrl.signal });
+        const r = await firebaseRestFetch(FB.databaseURL.replace(/\/$/, "") + "/requests.json?auth=" + encodeURIComponent(tok), { signal: ctrl.signal });
         if(!r.ok) throw new Error("rest " + r.status);
         val = await r.json() || {};
       } finally { clearTimeout(timer); }
@@ -4094,7 +4124,7 @@ window.KAYAN_CONFIG = {
           const ctrl = new AbortController();
           const timer = setTimeout(() => ctrl.abort(), 10000);
           try {
-            const r = await fetch(base + "/requests/" + encodeURIComponent(reqId) + ".json", {
+            const r = await firebaseRestFetch(base + "/requests/" + encodeURIComponent(reqId) + ".json", {
               method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data), signal: ctrl.signal
             });
             if(!r.ok) throw new Error("rest " + r.status);
@@ -4266,7 +4296,7 @@ window.KAYAN_CONFIG = {
             const ctrl = new AbortController();
             const timer = setTimeout(() => ctrl.abort(), 10000);
             try {
-              const r = await fetch(base + "/journal_entries.json?auth=" + encodeURIComponent(tok), { signal: ctrl.signal, cache: "no-store" });
+              const r = await firebaseRestFetch(base + "/journal_entries.json?auth=" + encodeURIComponent(tok), { signal: ctrl.signal, cache: "no-store" });
               if(!r.ok) throw new Error("rest " + r.status);
               const val = await r.json();
               if(val && typeof val === "object"){
