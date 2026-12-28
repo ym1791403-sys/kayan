@@ -4248,8 +4248,8 @@ window.KAYAN_CONFIG = {
   const EXCEL_COLUMNS = [
     { key: "date", letter: "A", name: "تاريخ", width: "115px", type: "text", className: "date-input" },
     { key: "ref", letter: "B", name: "رقم الحركة", width: "95px", type: "text", className: "ref-input" },
-    { key: "commission", letter: "C", name: "اسم الموظف (عمولة)", width: "150px", type: "text", list: "excel-staff-options" },
-    { key: "amount", letter: "D", name: "العائد المحقق (المبلغ)", width: "150px", type: "number", className: "amount-input" },
+    { key: "commission", letter: "C", name: "اسم الموظف", width: "150px", type: "text", list: "excel-staff-options" },
+    { key: "amount", letter: "D", name: "حضور", width: "150px", type: "text", list: "excel-attendance-options", className: "amount-input" },
     { key: "details", letter: "E", name: "تفاصيل الحركة", width: "230px", type: "text" },
     { key: "client", letter: "F", name: "اسم العميل", width: "160px", type: "text", list: "excel-client-options" },
     { key: "region", letter: "G", name: "موجه لـ (السادة الموظفين)", width: "180px", type: "text", list: "excel-staff-options" },
@@ -4432,8 +4432,9 @@ window.KAYAN_CONFIG = {
           region: row.region || "",
           client: row.client || "",
           details: row.details || "",
-          amount: parseFloat(row.amount) || 0,
-          // خانة العمولة هي اسم الموظف نصاً، لا تُحوَّل لرقم حتى لا تضيع
+          // حفظ الحضور/المبلغ نصاً حتى لا تضيع قيم مثل "حاضر" أو "غائب" عند الحفظ
+          amount: row.amount === undefined || row.amount === null ? "" : String(row.amount),
+          // خانة الموظف نصاً، لا تُحوَّل لرقم حتى لا تضيع
           commission: row.commission === undefined || row.commission === null ? "" : String(row.commission),
           updatedAt: new Date().toISOString()
         };
@@ -4796,7 +4797,7 @@ window.KAYAN_CONFIG = {
         showToast("لا توجد بيانات مسجلة في الإكسيل لتصديرها");
         return;
       }
-      const headers = ["تاريخ", "رقم الحركة", "اسم الموظف (عمولة)", "العائد المحقق (المبلغ)", "تفاصيل الحركة", "اسم العميل", "موجه لـ (السادة الموظفين)", "المنطقة", "نوع الحركة"];
+      const headers = ["تاريخ", "رقم الحركة", "اسم الموظف", "حضور", "تفاصيل الحركة", "اسم العميل", "موجه لـ (السادة الموظفين)", "المنطقة", "نوع الحركة"];
       const lines = activeRows.map(r => [
         csvCell(r.date || ""),
         csvCell(r.ref || ""),
