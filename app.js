@@ -11,8 +11,7 @@ window.KAYAN_CONFIG = {
     messagingSenderId: "275317091922",
     appId: "1:275317091922:web:60e95ecb19caad26dd798b"
   },
-  // إيميل داخلي ثابت لا يراه أو يكتبه أحد (Firebase يحتاجه تقنياً). الدخول من الموقع بالرقم السري فقط،
-  // وأول رقم سري (6 خانات أو أكثر) تدخله يتحول تلقائياً لرقم المدير السري.
+  // إيميل داخلي ثابت لحساب المدير في Firebase Authentication (الدخول بكلمة مرور المدير المحددة في Firebase فقط).
   ADMIN_EMAIL: "admin@kayancity.com"
 };
 
@@ -1266,7 +1265,12 @@ window.KAYAN_CONFIG = {
             body: JSON.stringify(rows), signal: ctrl.signal
           });
           if(!r.ok){
-            const err = new Error("rest " + r.status);
+            let detail = "";
+            try {
+              const body = await r.json();
+              detail = (body && (body.error || body.message)) ? (": " + (body.error || body.message)) : "";
+            } catch(_){}
+            const err = new Error("rest " + r.status + detail);
             err.status = r.status;
             throw err;
           }
@@ -1334,7 +1338,7 @@ window.KAYAN_CONFIG = {
     if(!up.length && !del.length) return Promise.resolve();
     if(!db) return Promise.reject(new Error("database-unavailable"));
     const stamps = created[table];
-    up.forEach(it => { if(!stamps.has(it.id)) stamps.set(it.id, Date.now()); });
+    up.forEach(it => { const curTs = stamps.get(it.id); if(!(curTs > 0)) stamps.set(it.id, Date.now()); });
     const run = queue.then(async () => {
       const rows = {};
       up.forEach(it => {
@@ -1395,11 +1399,20 @@ window.KAYAN_CONFIG = {
     try {
       const restProps = (async () => {
         try {
-          const r = await fetch(FB.databaseURL.replace(/\/$/, "") + "/properties.json");
+          const r = await fetch(FB.databaseURL.replace(/\/$/, "") + "/properties.json", { cache: "no-store" });
           if(!r.ok) throw new Error("rest " + r.status);
           const val = await r.json() || {};
+          created.properties = new Map();
           return Object.keys(val).filter(id => /^[a-zA-Z0-9_-]{1,128}$/.test(id) && val[id] && typeof val[id] === "object" && !Array.isArray(val[id]))
-            .map(id => { const row = Object.assign({}, val[id]); row.id = id; delete row.createdAt; return row; });
+            .map(id => {
+              const row = Object.assign({}, val[id]);
+              row.id = id;
+              const ts = Number(row.createdAt);
+              if(ts > 0) created.properties.set(id, ts);
+              delete row.createdAt;
+              return row;
+            })
+            .sort((a, b) => ((created.properties.get(b.id) || 0) - (created.properties.get(a.id) || 0)) || String(a.id).localeCompare(String(b.id)));
         } catch(e){ return fetchAll("properties"); }
       })();
       const [props, ad] = await Promise.all([
@@ -1413,7 +1426,8 @@ window.KAYAN_CONFIG = {
       const visibleProps = dbProps.filter(p => p.badge !== "__deleted__");
       const existingIds = new Set(visibleProps.map(p => p.id));
       const missingDefaults = DEFAULT_PROPERTIES.filter(dp => !existingIds.has(dp.id) && !deletedIds.has(dp.id));
-      PROPS = [...missingDefaults, ...visibleProps];
+      // عرض الوحدات المضافة أو المعدلة من لوحة التحكم في المقدمة حتى لا تختفي خلف "عرض المزيد"
+      PROPS = [...visibleProps, ...missingDefaults];
       setSnap("properties", PROPS);
       const adVal = ad.val();
       if(adVal){
@@ -1569,18 +1583,25 @@ window.KAYAN_CONFIG = {
       card.innerHTML = `
         <div class="card-img-wrap">
           ${(() => { const vs = p.video ? parseVideoSource(p.video.trim()) : null;
+            const imgSrc = safeImg(p.image);
+            const hasImg = imgSrc && imgSrc !== PH;
             return (vs && vs.type === "html5" && vs.src)
-              ? `<video src="${esc(vs.src)}" poster="${esc(safeImg(p.image))}" playsinline preload="none" title="اضغط لتشغيل فيديو الشقة" style="width:100%;height:100%;min-height:210px;object-fit:cover;display:block;background:#000;"></video>`
-              : (p.video && safeImg(p.image) === PH)
+              ? (() => {
+                  const previewUrl = (!hasImg && /^https:\/\//i.test(vs.src) && !vs.src.includes("#")) ? (vs.src + "#t=0.001") : vs.src;
+                  return `<video src="${esc(previewUrl)}"${hasImg ? ` poster="${esc(imgSrc)}" preload="none"` : ` preload="metadata" muted`} playsinline title="اضغط لتشغيل فيديو الشقة" style="width:100%;height:100%;min-height:210px;object-fit:cover;display:block;background:#000;"></video>`;
+                })()
+              : (p.video && !hasImg)
                 ? `<button type="button" data-video-prop-id="${esc(p.id)}" title="مشاهدة فيديو الشقة" style="width:100%;height:100%;min-height:210px;border:0;cursor:pointer;background:linear-gradient(135deg,#0d172a,#1e293b);color:var(--gold);font-family:inherit;font-size:1rem;font-weight:700;">🎥<br>شاهد فيديو الشقة</button>`
-                : `<img src="${esc(safeImg(p.image))}" alt="${esc(p.title)}" loading="lazy" decoding="async">`;
+                : `<img src="${esc(imgSrc)}" alt="${esc(p.title)}" loading="lazy" decoding="async">`;
           })()}
           ${isSold ? '<div class="sold-ribbon">تم البيع</div>' : ''}
           <div class="card-badge ${isSold ? 'sold' : (isReserved ? 'reserved' : '')}">
             ${isSold ? 'تم البيع / Sold Out' : (isReserved ? 'محجوز مؤقتاً' : esc(p.badge || 'متاح للحجز'))}
           </div>
-          ${p.video ? `<button type="button" class="video-play-badge" data-video-prop-id="${esc(p.id)}" title="مشاهدة فيديو الشقة">🎥 فيديو الشقة</button>` : ''}
-          <div class="card-price">${esc(p.price || "السعر عند التواصل")}</div>
+          <div class="card-img-bottom">
+            ${p.video ? `<button type="button" class="video-play-badge" data-video-prop-id="${esc(p.id)}" title="مشاهدة فيديو الشقة">🎥 فيديو الشقة</button>` : '<span></span>'}
+            <div class="card-price">${esc(p.price || "السعر عند التواصل")}</div>
+          </div>
         </div>
         <div class="card-body">
           <h3>${esc(p.title)}</h3>
@@ -1810,6 +1831,7 @@ window.KAYAN_CONFIG = {
     document.getElementById("form-prop-rooms").value = item.rooms;
     document.getElementById("form-prop-baths").value = item.baths;
     document.getElementById("form-prop-badge").value = item.badge || "";
+        resetVideoUploadState();
         setPropImage(item.image || "");
         setPropVideo(item.video || "");
 
@@ -1891,6 +1913,42 @@ window.KAYAN_CONFIG = {
   const CLOUDINARY_CLOUD_NAME = "ucwp3lro";
   const CLOUDINARY_UPLOAD_PRESET = "kayan-videos";
   const CLOUDINARY_VIDEO_MAX_BYTES = 100 * 1024 * 1024;
+  let videoUploadToken = 0;
+  let videoUploadInProgress = false;
+  let activeVideoPreviewObjectUrl = "";
+  let firebaseStorageUnavailable = false;
+  function revokeVideoPreviewObjectUrl(){
+    if(activeVideoPreviewObjectUrl){
+      try { URL.revokeObjectURL(activeVideoPreviewObjectUrl); } catch(_){}
+      activeVideoPreviewObjectUrl = "";
+    }
+  }
+  function resetVideoUploadState(){
+    videoUploadToken++;
+    videoUploadInProgress = false;
+    revokeVideoPreviewObjectUrl();
+    const fileIn = document.getElementById("form-prop-video-file");
+    if(fileIn) fileIn.value = "";
+    const msgEl = document.getElementById("form-prop-video-msg");
+    if(msgEl){ msgEl.innerHTML = ""; msgEl.style.display = "none"; }
+  }
+  function normalizeVideoFileInfo(file){
+    const sig = ((file && file.type) || "") + " " + ((file && file.name) || "");
+    if(/webm/i.test(sig)) return { ext: "webm", mime: "video/webm" };
+    if(/quicktime|\.mov\b/i.test(sig)) return { ext: "mov", mime: "video/quicktime" };
+    return { ext: "mp4", mime: "video/mp4" };
+  }
+  function extractHttpError(text){
+    if(!text) return "";
+    try {
+      const data = JSON.parse(text);
+      const msg = (data && data.error && (typeof data.error === "string" ? data.error : data.error.message))
+        || (data && (data.message || data.msg));
+      return msg ? String(msg).slice(0, 140) : "";
+    } catch(_){
+      return String(text).replace(/\s+/g, " ").trim().slice(0, 100);
+    }
+  }
   function uploadVideoToCloudinary(file, onProgress){
     return new Promise((resolve, reject) => {
       if(!isAdmin) return reject(new Error("admin-required"));
@@ -1909,7 +1967,8 @@ window.KAYAN_CONFIG = {
         if(xhr.status >= 200 && xhr.status < 300 && data && data.secure_url){
           resolve(data.secure_url);
         } else {
-          reject(new Error("cloudinary-upload-" + xhr.status));
+          const detail = extractHttpError(xhr.responseText);
+          reject(new Error("cloudinary-upload-" + xhr.status + (detail ? ": " + detail : "")));
         }
       };
       xhr.onerror = () => reject(new Error("cloudinary-upload-network"));
@@ -1922,13 +1981,16 @@ window.KAYAN_CONFIG = {
     return new Promise((resolve, reject) => {
       if(!isAdmin) return reject(new Error("admin-required"));
       if(file.size > SUPABASE_VIDEO_MAX_BYTES) return reject(new Error("video-too-large"));
-      const ext = /webm/i.test((file.type || "") + " " + (file.name || "")) ? "webm" : "mp4";
-      const path = "apartments/" + Date.now() + "_" + Math.random().toString(36).slice(2, 10) + "." + ext;
+      const info = normalizeVideoFileInfo(file);
+      const path = "apartments/" + Date.now() + "_" + Math.random().toString(36).slice(2, 10) + "." + info.ext;
       const xhr = new XMLHttpRequest();
       xhr.open("POST", project.url + "/storage/v1/object/" + SUPABASE_VIDEO_BUCKET + "/" + path);
       xhr.setRequestHeader("apikey", project.key);
-      xhr.setRequestHeader("Authorization", "Bearer " + project.key);
-      xhr.setRequestHeader("Content-Type", /^video\//i.test(file.type || "") ? file.type : (ext === "webm" ? "video/webm" : "video/mp4"));
+      // Supabase publishable keys (sb_publishable_...) are NOT JWTs and must NOT be sent as Bearer tokens
+      if(!/^sb_/i.test(project.key)){
+        xhr.setRequestHeader("Authorization", "Bearer " + project.key);
+      }
+      xhr.setRequestHeader("Content-Type", info.mime);
       xhr.setRequestHeader("x-upsert", "false");
       xhr.upload.onprogress = (ev) => {
         if(onProgress && ev.lengthComputable) onProgress(Math.round(ev.loaded / ev.total * 100));
@@ -1937,7 +1999,8 @@ window.KAYAN_CONFIG = {
         if(xhr.status >= 200 && xhr.status < 300){
           resolve(project.url + "/storage/v1/object/public/" + SUPABASE_VIDEO_BUCKET + "/" + path);
         } else {
-          reject(new Error("supabase-upload-" + xhr.status));
+          const detail = extractHttpError(xhr.responseText);
+          reject(new Error("supabase-upload-" + xhr.status + (detail ? ": " + detail : "")));
         }
       };
       xhr.onerror = () => reject(new Error("supabase-upload-network"));
@@ -1946,11 +2009,16 @@ window.KAYAN_CONFIG = {
       xhr.send(file);
     });
   }
-  async function uploadVideoToSupabase(file, onProgress){
+  async function uploadVideoToSupabase(file, onProgress, errs){
     let lastErr;
-    for(const project of SUPABASE_PROJECTS){
+    for(let i = 0; i < SUPABASE_PROJECTS.length; i++){
+      const project = SUPABASE_PROJECTS[i];
       try { return await uploadVideoToSupabaseProject(project, file, onProgress); }
-      catch(err){ lastErr = err; console.warn("Supabase project upload failed, trying next:", project.url, err); }
+      catch(err){
+        lastErr = err;
+        if(errs) errs.push("Supabase-" + (i + 1) + ": " + (err && err.message ? err.message : "failed"));
+        console.warn("Supabase project upload failed, trying next:", project.url, err);
+      }
     }
     throw lastErr || new Error("supabase-upload-failed");
   }
@@ -1969,30 +2037,77 @@ window.KAYAN_CONFIG = {
     }
     return btoa(bin);
   }
-  async function uploadVideoToRtdb(file, onProgress){
+  async function rtdbRestPut(path, data, method){
+    const base = (FB.databaseURL || "").replace(/\/$/, "");
+    const user = auth && auth.currentUser;
+    if(!base || !user) return false;
+    const tok = await user.getIdToken(false).catch(() => "");
+    if(!tok) return false;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 15000);
+    try {
+      const r = await fetch(base + "/" + path + ".json?auth=" + encodeURIComponent(tok), {
+        method: method || "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+        signal: ctrl.signal
+      });
+      if(!r.ok){
+        const detail = extractHttpError(await r.text().catch(() => ""));
+        const err = new Error("rtdb-rest-" + r.status + (detail ? ": " + detail : ""));
+        err.status = r.status;
+        throw err;
+      }
+      return true;
+    } finally { clearTimeout(timer); }
+  }
+  async function uploadVideoToRtdb(file, onProgress, token){
     if(!db || !isAdmin) throw new Error("admin-required");
     if(file.size > RTDB_VIDEO_MAX_BYTES) throw new Error("video-too-large");
+    const info = normalizeVideoFileInfo(file);
     const id = "vid_" + Date.now() + "_" + Math.random().toString(36).slice(2, 10);
     const buf = new Uint8Array(await file.arrayBuffer());
     const chunkBytes = 180 * 1024;
     const chunkCount = Math.ceil(buf.length / chunkBytes);
     const base = "property_videos/" + id;
     try {
-      const batchSize = 8;
-      for(let start = 0; start < chunkCount; start += batchSize){
-        const updates = {};
-        for(let i = start; i < Math.min(start + batchSize, chunkCount); i++){
-          updates[base + "/chunks/" + i] = bytesToBase64(buf.subarray(i * chunkBytes, (i + 1) * chunkBytes));
+      for(let i = 0; i < chunkCount; i++){
+        if(token != null && token !== videoUploadToken) throw new Error("upload-cancelled");
+        const b64 = bytesToBase64(buf.subarray(i * chunkBytes, (i + 1) * chunkBytes));
+        const chunkPath = base + "/chunks/" + i;
+        let wrote = false;
+        try { wrote = await rtdbRestPut(chunkPath, b64, "PUT"); }
+        catch(e){
+          if(e && (e.status === 401 || e.status === 403)) throw e;
+          console.warn("RTDB chunk REST failed, SDK fallback:", e);
         }
-        await db.ref().update(updates);
-        if(onProgress) onProgress(Math.round(Math.min(start + batchSize, chunkCount) / chunkCount * 100));
+        if(!wrote){
+          await Promise.race([
+            db.ref(chunkPath).set(b64),
+            new Promise((_, rej) => setTimeout(() => rej(new Error("rtdb-chunk-timeout")), 15000))
+          ]);
+        }
+        if(onProgress) onProgress(Math.round(((i + 1) / chunkCount) * 100));
       }
-      await db.ref(base).update({
-        mime: file.type || "video/mp4",
+      if(token != null && token !== videoUploadToken) throw new Error("upload-cancelled");
+      const meta = {
+        mime: info.mime,
         size: file.size,
         chunkCount: chunkCount,
         createdAt: Date.now()
-      });
+      };
+      let wroteMeta = false;
+      try { wroteMeta = await rtdbRestPut(base, meta, "PATCH"); }
+      catch(e){
+        if(e && (e.status === 401 || e.status === 403)) throw e;
+        console.warn("RTDB meta REST failed, SDK fallback:", e);
+      }
+      if(!wroteMeta){
+        await Promise.race([
+          db.ref(base).update(meta),
+          new Promise((_, rej) => setTimeout(() => rej(new Error("rtdb-meta-timeout")), 15000))
+        ]);
+      }
     } catch(err){
       try { await db.ref(base).remove(); } catch(e){}
       throw err;
@@ -2118,6 +2233,9 @@ window.KAYAN_CONFIG = {
 
   // دالة الرفع السحابي عبر Firebase Storage
   async function uploadFileToFirebaseStorage(file, onProgress){
+    if(firebaseStorageUnavailable){
+      throw new Error("storage-not-configured");
+    }
     if(!window.firebase || !firebase.storage){
       throw new Error("storage-sdk-missing");
     }
@@ -2127,10 +2245,12 @@ window.KAYAN_CONFIG = {
       "kyan-b9581.firebasestorage.app"
     ].filter((v, i, a) => a.indexOf(v) === i);
 
+    let foundAny = false;
     for(const b of bucketCandidates){
       // فحص سريع: هل الباكت موجود أصلاً لتفادي التجميد؟
       const available = await checkStorageBucketExists(b);
       if(!available) continue;
+      foundAny = true;
 
       try {
         const storage = firebase.app().storage("gs://" + b);
@@ -2169,17 +2289,18 @@ window.KAYAN_CONFIG = {
         console.warn("Storage upload failed on bucket " + b + ":", err);
       }
     }
+    if(!foundAny) firebaseStorageUnavailable = true;
     throw new Error("storage-not-configured");
   }
 
   // مستمعات رفع الفيديو في لوحة التحكم (دعم الرفع السحابي والمباشر من الجهاز)
   document.getElementById("form-prop-video-file")?.addEventListener("change", async (e) => {
     const file = e.target.files && e.target.files[0];
+    e.target.value = "";
     if(!file) return;
-    const okVideoType = /^video\/(mp4|webm)$/i.test(file.type || "") || /\.(mp4|webm)$/i.test(file.name || "");
+    const okVideoType = /^video\/(mp4|webm|quicktime|x-m4v)$/i.test(file.type || "") || /\.(mp4|webm|mov|m4v)$/i.test(file.name || "");
     if(!okVideoType || file.size > CLOUDINARY_VIDEO_MAX_BYTES){
-      showToast("⚠️ الفيديو لازم يكون MP4 أو WebM وبحد أقصى 100 ميجا");
-      e.target.value = "";
+      showToast("⚠️ الفيديو لازم يكون MP4 أو WebM أو MOV وبحد أقصى 100 ميجا");
       return;
     }
     const msgEl = document.getElementById("form-prop-video-msg");
@@ -2188,105 +2309,145 @@ window.KAYAN_CONFIG = {
       msgEl.innerHTML = html;
       msgEl.style.display = "block";
     };
+    const setStatusLabel = (text, pct) => {
+      const lbl = document.getElementById("prop-upload-label");
+      const el = document.getElementById("prop-upload-pct");
+      if(lbl && text) lbl.textContent = text;
+      if(el && pct != null) el.textContent = pct + "%";
+    };
 
+    const token = ++videoUploadToken;
+    videoUploadInProgress = true;
+    const isStale = () => token !== videoUploadToken;
+    const errors = [];
     const sizeMB = (file.size / (1024 * 1024)).toFixed(1);
+    const localPreviewUrl = URL.createObjectURL(file);
+    revokeVideoPreviewObjectUrl();
+    activeVideoPreviewObjectUrl = localPreviewUrl;
+
     showMsg(`
       <div style="color:var(--gold); display:flex; align-items:center; gap:8px;">
         <span style="display:inline-block; width:14px; height:14px; border:2px solid var(--gold); border-top-color:transparent; border-radius:50%; animation:spin 0.8s linear infinite;"></span>
-        <span>جارٍ تجهيز وقراءة الفيديو (${sizeMB} ميجا)... يرجى الانتظار <b id="prop-upload-pct">0%</b></span>
+        <span><span id="prop-upload-label">جارٍ رفع الفيديو (${sizeMB} ميجا)...</span> <b id="prop-upload-pct">0%</b></span>
       </div>
     `);
 
-    // 1. الرفع على Supabase Storage (لحد 50 ميجا)
-    if(file.size <= SUPABASE_VIDEO_MAX_BYTES){
+    const finishSuccess = (url, msg) => {
+      if(isStale()) return;
+      videoUploadInProgress = false;
+      setPropVideo(url, localPreviewUrl);
+      showMsg(`<div style="color:#10b981; font-weight:bold; margin-top:4px;">${msg}</div>`);
+      showToast("تم رفع الفيديو بنجاح! اضغط حفظ ونشر الشقة 🎥");
+    };
+
+    try {
+      // 1. الرفع على Supabase Storage (لحد 50 ميجا)
+      if(file.size <= SUPABASE_VIDEO_MAX_BYTES){
+        try {
+          setStatusLabel(`جارٍ رفع الفيديو (${sizeMB} ميجا) — السيرفر 1...`, 0);
+          const url = await uploadVideoToSupabase(file, (pct) => {
+            if(!isStale()) setStatusLabel(null, pct);
+          }, errors);
+          finishSuccess(url, `✓ تم رفع الفيديو (${sizeMB} ميجا). اضغط "حفظ ونشر الشقة" عشان يظهر بره 🎥`);
+          return;
+        } catch(err){
+          if(isStale()) return;
+          console.warn("Supabase video upload failed, trying Cloudinary:", err);
+        }
+      }
+
+      // 2. Cloudinary للفيديو الأكبر من 50 ميجا (لحد 100) أو لو Supabase فشل
       try {
-        const url = await uploadVideoToSupabase(file, (pct) => {
-          const el = document.getElementById("prop-upload-pct");
-          if(el) el.textContent = pct + "%";
+        setStatusLabel(`جارٍ رفع الفيديو (${sizeMB} ميجا) — السيرفر البديل...`, 0);
+        const url = await uploadVideoToCloudinary(file, (pct) => {
+          if(!isStale()) setStatusLabel(null, pct);
         });
-        setPropVideo(url);
-        showMsg(`<div style="color:#10b981; font-weight:bold; margin-top:4px;">✓ تم رفع الفيديو (${sizeMB} ميجا). احفظ الشقة عشان يظهر في الكارت 🎥</div>`);
-        showToast("تم رفع الفيديو بنجاح! 🎥");
+        finishSuccess(url, `✓ تم رفع الفيديو (${sizeMB} ميجا). اضغط "حفظ ونشر الشقة" عشان يظهر بره 🎥`);
         return;
       } catch(err){
-        console.warn("Supabase video upload failed, trying Cloudinary:", err);
+        if(isStale()) return;
+        errors.push("Cloudinary: " + (err && err.message ? err.message : "failed"));
+        console.warn("Cloudinary video upload failed, falling back to Firebase:", err);
       }
-    }
 
-    // 2. Cloudinary للفيديو الأكبر من 50 ميجا (لحد 100) أو لو Supabase فشل
-    try {
-      const url = await uploadVideoToCloudinary(file, (pct) => {
-        const el = document.getElementById("prop-upload-pct");
-        if(el) el.textContent = pct + "%";
-      });
-      setPropVideo(url);
-      showMsg(`<div style="color:#10b981; font-weight:bold; margin-top:4px;">✓ تم رفع الفيديو (${sizeMB} ميجا). احفظ الشقة عشان يظهر في الكارت 🎥</div>`);
-      showToast("تم رفع الفيديو بنجاح! 🎥");
-      return;
-    } catch(err){
-      console.warn("Cloudinary video upload failed, falling back to Firebase:", err);
-    }
+      // 3. محاولة الرفع السحابي (إذا كانت الخدمة مفعلة في المشروع)
+      try {
+        setStatusLabel(`جارٍ تجربة Firebase Storage (${sizeMB} ميجا)...`, 0);
+        const url = await uploadFileToFirebaseStorage(file, (pct) => {
+          if(!isStale()) setStatusLabel(null, pct);
+        });
+        finishSuccess(url, `✓ تم رفع الفيديو (${sizeMB} ميجا). اضغط "حفظ ونشر الشقة" عشان يظهر بره 🎥`);
+        return;
+      } catch(err){
+        if(isStale()) return;
+        errors.push("FirebaseStorage: " + (err && err.message ? err.message : "failed"));
+        console.warn("Storage upload not available, processing direct file attach:", err);
+      }
 
-    // 3. محاولة الرفع السحابي (إذا كانت الخدمة مفعلة في المشروع)
-    try {
-      const url = await uploadFileToFirebaseStorage(file, (pct) => {
-        const el = document.getElementById("prop-upload-pct");
-        if(el) el.textContent = pct + "%";
-      });
-      setPropVideo(url);
+      // 4. Firebase Storage غير مفعّل: الرفع المباشر على قاعدة البيانات الحالية (لحد 10 ميجا)
+      if(file.size <= RTDB_VIDEO_MAX_BYTES){
+        try {
+          setStatusLabel(`جارٍ حفظ الفيديو مباشرة في قاعدة البيانات (${sizeMB} ميجا)...`, 0);
+          const ref = await uploadVideoToRtdb(file, (pct) => {
+            if(!isStale()) setStatusLabel(null, pct);
+          }, token);
+          finishSuccess(ref, `✓ تم رفع الفيديو من الموقع (${sizeMB} ميجا). اضغط "حفظ ونشر الشقة" عشان يظهر بره 🎥`);
+          return;
+        } catch(err){
+          if(isStale()) return;
+          errors.push("RTDB: " + (err && err.message ? err.message : "failed"));
+          console.warn("RTDB video upload failed:", err);
+        }
+      } else {
+        errors.push("RTDB: أكبر من 10 ميجا");
+      }
+
+      if(isStale()) return;
+      videoUploadInProgress = false;
+      revokeVideoPreviewObjectUrl();
+      setPropVideo("");
+      const diag = errors.length ? errors.map(x => esc(x)).join("<br>") : "خطأ غير معروف";
       showMsg(`
-        <div style="color:#10b981; font-weight:bold; margin-top:4px;">
-          ✓ تم رفع وتثبيت الفيديو بنجاح في السحابة (${sizeMB} ميجا)! 🎥
+        <div style="background:rgba(239, 68, 68, 0.12); border:1px solid rgba(239, 68, 68, 0.45); border-radius:10px; padding:14px; margin-top:8px; text-align:right; line-height:1.75; color:#fff;">
+          <div style="font-weight:700; color:#f87171;">⚠️ تعذّر رفع الفيديو (${esc(sizeMB)} ميجا)</div>
+          <div style="font-size:0.84rem; color:#cbd5e1; margin-top:4px;">كل سيرفرات الرفع رفضت الملف. مؤقتاً تقدر تلصق رابط YouTube أو Google Drive في خانة الرابط فوق.</div>
+          <div style="font-size:0.74rem; color:#fca5a5; margin-top:8px; direction:ltr; text-align:left; font-family:monospace; word-break:break-word;">${diag}</div>
         </div>
       `);
-      showToast("تم رفع وتثبيت الفيديو بنجاح! 🎥");
-      return;
-    } catch(err){
-      console.warn("Storage upload not available, processing direct file attach:", err);
+      showToast("⚠️ تعذّر رفع الفيديو — شوف سبب الخطأ أسفل زر الرفع");
+    } finally {
+      if(!isStale()) videoUploadInProgress = false;
     }
-
-    // 4. Firebase Storage غير مفعّل: الرفع المباشر على قاعدة البيانات الحالية
-    if(file.size <= RTDB_VIDEO_MAX_BYTES){
-      try {
-        const ref = await uploadVideoToRtdb(file, (pct) => {
-          const el = document.getElementById("prop-upload-pct");
-          if(el) el.textContent = pct + "%";
-        });
-        setPropVideo(ref, URL.createObjectURL(file));
-        showMsg(`<div style="color:#10b981; font-weight:bold; margin-top:4px;">✓ تم رفع الفيديو من الموقع (${sizeMB} ميجا). احفظ الشقة عشان يظهر في الكارت 🎥</div>`);
-        showToast("تم رفع الفيديو بنجاح! 🎥");
-        return;
-      } catch(err){
-        console.warn("RTDB video upload failed:", err);
-      }
-    }
-
-    setPropVideo("");
-    const fileIn = document.getElementById("form-prop-video-file");
-    if(fileIn) fileIn.value = "";
-    showMsg(`
-      <div style="background:rgba(245, 158, 11, 0.12); border:1px solid rgba(245, 158, 11, 0.45); border-radius:10px; padding:14px; margin-top:8px; text-align:right; line-height:1.75; color:#fff;">
-        <div style="font-weight:700; color:#fbbf24;">⚠️ الرفع المباشر من الموقع لحد 100 ميجا</div>
-        <div style="font-size:0.84rem; color:#cbd5e1;">الفيديو ده ${sizeMB} ميجا. صغّره لحد 100 ميجا وارفعه من هنا، أو الصق رابط YouTube / Google Drive في خانة الرابط وهيشتغل بأي حجم.</div>
-      </div>
-    `);
-    showToast("⚠️ تعذّر رفع الفيديو، جرّب تاني أو الصق رابط");
   });
 
   document.getElementById("form-prop-video-url")?.addEventListener("input", (e) => {
     const v = e.target.value.trim();
     const msgEl = document.getElementById("form-prop-video-msg");
-    if(msgEl) msgEl.style.display = "none";
-    if(!v){ setPropVideo(""); return; }
+    if(videoUploadInProgress){
+      videoUploadToken++;
+      videoUploadInProgress = false;
+    }
+    revokeVideoPreviewObjectUrl();
+    if(!v){
+      if(msgEl) msgEl.style.display = "none";
+      setPropVideo("");
+      return;
+    }
+    const parsed = parseVideoSource(v);
     setPropVideo(v);
+    if(msgEl){
+      if(!parsed.src){
+        msgEl.innerHTML = `<div style="color:#fbbf24; font-size:0.8rem;">⚠️ الرابط ده غير مدعوم للتشغيل المباشر. استخدم رابط YouTube أو Shorts أو Google Drive أو Vimeo أو رابط MP4/WebM مباشر يبدأ بـ https://</div>`;
+        msgEl.style.display = "block";
+      } else {
+        msgEl.style.display = "none";
+      }
+    }
   });
 
   document.getElementById("form-prop-video-clear")?.addEventListener("click", () => {
+    resetVideoUploadState();
     setPropVideo("");
-    const fileIn = document.getElementById("form-prop-video-file");
-    if(fileIn) fileIn.value = "";
-    const msgEl = document.getElementById("form-prop-video-msg");
-    if(msgEl) msgEl.style.display = "none";
     showToast("تم حذف الفيديو المرفق");
   });
 
@@ -2334,12 +2495,16 @@ window.KAYAN_CONFIG = {
         ifr.setAttribute("allow", "accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture");
         ifr.setAttribute("sandbox", "allow-scripts allow-same-origin allow-presentation");
         media.appendChild(ifr);
+      } else if(!parsed.src){
+        media.innerHTML = '<div class="prop-media-msg">رابط الفيديو غير مدعوم للتشغيل المباشر.</div>';
       } else {
         const vid = document.createElement("video");
         vid.src = parsed.src; vid.controls = true; vid.autoplay = true; vid.playsInline = true;
         if(safeImg(p.image) && safeImg(p.image) !== PH) vid.poster = safeImg(p.image);
         vid.addEventListener("loadedmetadata", () => { if(vid.videoWidth >= vid.videoHeight) media.classList.add("landscape"); });
+        vid.addEventListener("error", () => { media.innerHTML = '<div class="prop-media-msg">تعذر تشغيل الفيديو، تحقق من الرابط أو صيغة الملف.</div>'; });
         media.appendChild(vid);
+        vid.play?.().catch(() => {});
       }
     }
   }
@@ -2413,15 +2578,24 @@ window.KAYAN_CONFIG = {
       ifr.setAttribute("sandbox", "allow-scripts allow-same-origin allow-presentation");
       ifr.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
       container.appendChild(ifr);
+    } else if(!parsed.src){
+      container.innerHTML = '<div class="prop-media-msg">رابط الفيديو غير مدعوم للتشغيل المباشر.</div>';
     } else {
       const vid = document.createElement("video");
-      vid.src = parsed.src;
+      const imgSrc = safeImg(p.image);
+      const hasImg = imgSrc && imgSrc !== PH;
+      const vidSrc = (!hasImg && /^https:\/\//i.test(parsed.src) && !parsed.src.includes("#")) ? (parsed.src + "#t=0.001") : parsed.src;
+      vid.src = vidSrc;
       vid.controls = true;
       vid.autoplay = true;
       vid.playsInline = true;
+      vid.preload = "metadata";
+      if(hasImg) vid.poster = imgSrc;
       container.classList.remove("landscape");
       vid.addEventListener("loadedmetadata", () => { if(vid.videoWidth >= vid.videoHeight) container.classList.add("landscape"); });
+      vid.addEventListener("error", () => { container.innerHTML = '<div class="prop-media-msg">تعذر تشغيل الفيديو، تحقق من الرابط أو صيغة الملف.</div>'; });
       container.appendChild(vid);
+      vid.play?.().catch(() => {});
     }
 
     modal.classList.add("show");
@@ -2470,13 +2644,18 @@ window.KAYAN_CONFIG = {
     document.getElementById("admin-modal-title").innerText = "إضافة شقة / وحدة جديدة";
     addForm.reset();
     document.getElementById("form-prop-id").value = "";
+        resetVideoUploadState();
         setPropImage("");
         setPropVideo("");
     addModal.classList.add("open");
   });
 
-  closeAddBtn.addEventListener("click", () => addModal.classList.remove("open"));
-  cancelAddBtn.addEventListener("click", () => addModal.classList.remove("open"));
+  const closeAddModal = () => {
+    resetVideoUploadState();
+    addModal.classList.remove("open");
+  };
+  closeAddBtn.addEventListener("click", closeAddModal);
+  cancelAddBtn.addEventListener("click", closeAddModal);
 
   // Presets selector
   document.querySelectorAll(".preset-thumb").forEach(thumb => {
@@ -2489,12 +2668,22 @@ window.KAYAN_CONFIG = {
 
   addForm.addEventListener("submit", async (e) => {
     e.preventDefault();
+    if(!isAdmin){
+      showToast("⚠️ سجّل دخول الأدمن الأول قبل حفظ الشقة.");
+      return;
+    }
+    if(videoUploadInProgress){
+      showToast("⏳ استنى لحظة، الفيديو لسه بيترفع — أول ما يخلص دوس حفظ ونشر.");
+      document.getElementById("form-prop-video-msg")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
     const vidVal = (document.getElementById("form-prop-video").value || "").trim();
     if(vidVal.startsWith("data:") && vidVal.length > 2 * 1024 * 1024){
       showToast("⚠️ مساحة الفيديو المرفق كبيرة على قاعدة البيانات. يرجى وضع رابط الفيديو من YouTube أو Google Drive.");
       return;
     }
     const id = document.getElementById("form-prop-id").value;
+    const beforeProps = PROPS;
     const props = PROPS.map(p => ({...p}));
     let replacedVideo = "";
 
@@ -2510,7 +2699,7 @@ window.KAYAN_CONFIG = {
       baths: sanitizeInput(document.getElementById("form-prop-baths").value, 60),
       badge: sanitizeInput(document.getElementById("form-prop-badge").value, 60) || (document.getElementById("form-prop-status").value === "sold" ? "تم البيع" : "متاح للحجز"),
       image: safeUrl(document.getElementById("form-prop-image").value.trim()) || safeImg(document.getElementById("form-prop-image").value.trim()),
-      video: (document.getElementById("form-prop-video").value || "").trim()
+      video: vidVal
     };
 
     if(id){
@@ -2521,6 +2710,8 @@ window.KAYAN_CONFIG = {
         const keep = {};
         ["images","gallery","whatsapp","description"].forEach(k => { if(props[idx][k] !== undefined) keep[k] = props[idx][k]; });
         props[idx] = { ...keep, ...newObj };
+      } else {
+        props.unshift(newObj);
       }
     } else {
       props.unshift(newObj);
@@ -2531,31 +2722,37 @@ window.KAYAN_CONFIG = {
     if(submitBtn){ submitBtn.disabled = true; submitBtn.textContent = "جارٍ الحفظ والنشر..."; }
     try {
       await saveProps(props);
-      // تأكيد النشر بقراءة السجل من القاعدة قبل إغلاق النافذة
+      // تأكيد النشر بقراءة السجل من القاعدة (بدون كاش) والتأكد من حفظ رابط الفيديو
       const base = (FB.databaseURL || "").replace(/\/$/, "");
       if(base){
         const ctrl = new AbortController();
         const timer = setTimeout(() => ctrl.abort(), 10000);
         try {
-          const r = await fetch(base + "/properties/" + encodeURIComponent(newObj.id) + ".json", { signal: ctrl.signal });
+          const r = await fetch(base + "/properties/" + encodeURIComponent(newObj.id) + ".json", { signal: ctrl.signal, cache: "no-store" });
           const saved = r.ok ? await r.json() : null;
           if(!saved) throw new Error("publish-not-confirmed");
+          if(newObj.video && String(saved.video || "").trim() !== newObj.video){
+            throw new Error("video-not-saved");
+          }
         } finally { clearTimeout(timer); }
       }
     } catch(err){
       console.error("property save error:", err);
+      PROPS = beforeProps;
       renderAdminTable();
       renderPublicProperties();
-      showToast("⚠️ الشقة لسه ما اتنشرتش. دوس حفظ ونشر تاني، ولو فضلت كده ابعت صورة للرسالة دي.");
+      const reason = err && err.message ? (" (" + err.message + ")") : "";
+      showToast("⚠️ الشقة أو الفيديو ما اتحفظش" + reason);
       return;
     } finally {
       if(submitBtn){ submitBtn.disabled = false; submitBtn.textContent = submitLabel; }
     }
     if(replacedVideo && replacedVideo !== newObj.video) deleteRtdbVideo(replacedVideo);
+    resetVideoUploadState();
     renderAdminTable();
     renderPublicProperties();
     addModal.classList.remove("open");
-    showToast(id ? "تم تعديل الشقة بنجاح!" : "تمت إضافة الشقة الجديدة ونشرها في الموقع فوراً!");
+    showToast(id ? "تم تعديل الشقة والفيديو بنجاح!" : "تمت إضافة الشقة الجديدة ونشرها في الموقع فوراً!");
   });
 
   // ========================================================
@@ -2630,7 +2827,7 @@ window.KAYAN_CONFIG = {
       return;
     }
     const statusText = st.months[monthKey] ? "تم تسجيل سداد" : "تم إلغاء سداد";
-    showToast(`${statusText} شهر ${monthKey} للطالب: ${esc(st.name)}`);
+    showToast(`${statusText} شهر ${monthKey} للطالب: ${st.name}`);
   };
 
   // Render Students Table
@@ -2884,6 +3081,9 @@ window.KAYAN_CONFIG = {
         if(idx !== -1){
           newStudent.months = list[idx].months || {};
           list[idx] = newStudent;
+        } else {
+          MONTH_KEYS.forEach(m => { newStudent.months[m] = false; });
+          list.unshift(newStudent);
         }
       } else {
         MONTH_KEYS.forEach(m => { newStudent.months[m] = false; });
@@ -3332,6 +3532,12 @@ window.KAYAN_CONFIG = {
   if(deleteModalForm){
     deleteModalForm.addEventListener("submit", async (e) => {
       e.preventDefault();
+      const rem = getLockoutRemaining();
+      if(rem > 0){
+        deleteModalErr.textContent = `⚠️ تم حظر المحاولات مؤقتاً. يرجى الانتظار (${rem}) ثانية.`;
+        deleteModalErr.style.display = "block";
+        return;
+      }
       const validation = validateAndSanitizePass(deleteModalInput.value);
       if(!validation.valid){
         deleteModalErr.textContent = validation.message;
@@ -3353,7 +3559,10 @@ window.KAYAN_CONFIG = {
           await auth.setPersistence(firebase.auth.Auth.Persistence.SESSION); await auth.signInWithEmailAndPassword(CFG.ADMIN_EMAIL, pass);
         }
 
-        await refreshAdminState(auth.currentUser);
+        if(!(await refreshAdminState(auth.currentUser))){
+          throw new Error("unauthorized");
+        }
+        clearLockout();
         deleteModalSubmit.disabled = false;
         deleteModalSubmit.textContent = "تأكيد الحذف نهائياً";
         const actionToRun = pendingDeleteAction;
@@ -3362,9 +3571,13 @@ window.KAYAN_CONFIG = {
           await actionToRun();
         }
       } catch(err){
+        recordFailedLogin();
         deleteModalSubmit.disabled = false;
         deleteModalSubmit.textContent = "تأكيد الحذف نهائياً";
-        deleteModalErr.textContent = "الرقم السري غير صحيح! تعذر إجراء الحذف.";
+        const lockRem = getLockoutRemaining();
+        deleteModalErr.textContent = lockRem > 0
+          ? `⚠️ تم حظر المحاولات مؤقتاً. يرجى الانتظار (${lockRem}) ثانية.`
+          : (err && err.message === "unauthorized" ? "هذا الحساب غير مصرح له بتنفيذ الحذف." : "الرقم السري غير صحيح! تعذر إجراء الحذف.");
         deleteModalErr.style.display = "block";
         if(deleteModalInput){
           deleteModalInput.focus();
@@ -3399,6 +3612,10 @@ window.KAYAN_CONFIG = {
   if(logoutPanelBtn){
     logoutPanelBtn.addEventListener("click", () => {
       isAdmin = false; STUDENTS = []; REQUESTS = []; snaps.students = new Map(); snaps.requests = new Map();
+      clearTimeout(excelSaveDebounceTimer);
+      excelRows = []; currentSheetKey = "journal";
+      excelSheets = { journal: { id: "journal", title: "دفتر اليوميه", rows: [] } };
+      savedClientList = []; activeLedgerClient = "";
       ["kayan_journal_backup","kayan_multi_sheets_backup","kayan_clients_list"].forEach(k => { try { localStorage.removeItem(k); } catch(e){} });
       if(auth) auth.signOut();
       closeDashboard();
@@ -3694,7 +3911,7 @@ window.KAYAN_CONFIG = {
     const isOwn = mode === "own";
     document.querySelectorAll("[data-booking-tab]").forEach(btn => {
       const active = btn.getAttribute("data-booking-tab") === mode;
-      btn.setAttribute("aria-pressed", active ? "true" : "false");
+      btn.setAttribute("aria-selected", active ? "true" : "false");
       btn.style.background = active ? "rgba(212,175,55,0.15)" : "transparent";
       btn.style.borderColor = active ? "var(--gold)" : "rgba(255,255,255,0.25)";
     });
@@ -3994,7 +4211,7 @@ window.KAYAN_CONFIG = {
           snap.forEach(child => {
             const val = child.val();
             // تصفية أي عينات تجريبية قديمة
-            if(child.key !== "j_init_1" && val.name !== "حجز وحدة سكنية VIP"){
+            if(val && typeof val === "object" && child.key !== "j_init_1" && val.name !== "حجز وحدة سكنية VIP"){
               excelRows.push({ id: child.key, ...val });
             }
           });
@@ -4039,7 +4256,7 @@ window.KAYAN_CONFIG = {
         const val = snap2 && snap2.val();
         if(val && typeof val === "object"){
           Object.keys(val).forEach(k => {
-            if(/^[a-zA-Z0-9_-]{1,64}$/.test(k) && k !== "journal" && val[k] && Array.isArray(val[k].rows)){
+            if(/^[a-zA-Z0-9_-]{1,64}$/.test(k) && k !== "journal" && k !== "__proto__" && k !== "constructor" && k !== "prototype" && val[k] && Array.isArray(val[k].rows)){
               const rows = val[k].rows.filter(r => r && typeof r === "object");
               while(rows.length < 15) rows.push(makeDefaultRow(rows.length + 1));
               excelSheets[k] = { id: k, title: String(val[k].title || k), rows };
@@ -4083,6 +4300,7 @@ window.KAYAN_CONFIG = {
     }
     clearTimeout(excelSaveDebounceTimer);
     excelSaveDebounceTimer = setTimeout(async () => {
+      excelSaveDebounceTimer = null;
       await saveExcelData();
     }, 500);
   }
@@ -4143,18 +4361,31 @@ window.KAYAN_CONFIG = {
     return true;
   }
 
+  function isPaymentType(type){
+    const t = String(type || "").trim();
+    if(t.includes("سداد تأمين")) return false; // رد التأمين يُحسب منصرفاً وليس تحصيلاً من العميل
+    return t.includes("تحصيل") || t.includes("إيراد") || t.includes("سداد") || t.includes("دفعة") || t.includes("مستلم");
+  }
+  function isExpenseType(type){
+    const t = String(type || "").trim();
+    return t.includes("مصروف") || t.includes("سداد تأمين") || t.includes("سحب") || t.includes("سباكة") || t.includes("نظافة") || t.includes("كهرباء") || t.includes("صيانة");
+  }
+
   function recalcExcelStats(){
     let totalInflow = 0;
     let totalOutflow = 0;
     let totalCommissions = 0;
+    let staffRows = 0;
     let validCount = 0;
 
     excelRows.forEach(row => {
-      const amt = parseFloat(row.amount) || 0;
-      const comm = parseFloat(row.commission) || 0;
-      totalCommissions += comm;
-      const t = row.type || "";
-      if(t.includes("مصروف") || t.includes("سداد تأمين") || t.includes("سحب")){
+      const amt = parseNum(row.amount);
+      const commRaw = String(row.commission == null ? "" : row.commission).trim();
+      if(commRaw){
+        if(/^-?\d+(?:\.\d+)?$/.test(commRaw)) totalCommissions += parseFloat(commRaw);
+        else staffRows++;
+      }
+      if(isExpenseType(row.type)){
         totalOutflow += amt;
       } else {
         totalInflow += amt;
@@ -4165,19 +4396,22 @@ window.KAYAN_CONFIG = {
     });
 
     const net = totalInflow - totalOutflow;
+    const commText = totalCommissions > 0
+      ? totalCommissions.toLocaleString("ar-EG") + " ج.م"
+      : (staffRows > 0 ? `${staffRows} حركة بموظف` : "0 ج.م");
 
     if(journalKpiCount) journalKpiCount.textContent = validCount;
     if(journalKpiInflow) journalKpiInflow.textContent = totalInflow.toLocaleString("ar-EG") + " ج.م";
     if(journalKpiOutflow) journalKpiOutflow.textContent = totalOutflow.toLocaleString("ar-EG") + " ج.م";
-    if(journalKpiCommissions) journalKpiCommissions.textContent = totalCommissions.toLocaleString("ar-EG") + " ج.م";
+    if(journalKpiCommissions) journalKpiCommissions.textContent = commText;
     if(journalKpiNet){
       journalKpiNet.textContent = net.toLocaleString("ar-EG") + " ج.م";
       journalKpiNet.style.color = net >= 0 ? "var(--cyan)" : "#ef4444";
     }
 
     if(excelStatusCount) excelStatusCount.textContent = `العدد (COUNT): ${validCount}`;
-    if(excelStatusSumAmount) excelStatusSumAmount.textContent = `مجموع المبالغ (SUM): ${totalInflow.toLocaleString("ar-EG")} ج.م`;
-    if(excelStatusSumCommission) excelStatusSumCommission.textContent = `مجموع العمولات (SUM): ${totalCommissions.toLocaleString("ar-EG")} ج.م`;
+    if(excelStatusSumAmount) excelStatusSumAmount.textContent = `إجمالي المقبوضات (SUM): ${totalInflow.toLocaleString("ar-EG")} ج.م`;
+    if(excelStatusSumCommission) excelStatusSumCommission.textContent = totalCommissions > 0 ? `مجموع العمولات (SUM): ${commText}` : `حركات الموظفين: ${staffRows}`;
     if(excelStatusNet){
       excelStatusNet.textContent = `صافي الصندوق: ${net.toLocaleString("ar-EG")} ج.م`;
       excelStatusNet.style.color = net >= 0 ? "#f7e7b4" : "#fca5a5";
@@ -4365,6 +4599,7 @@ window.KAYAN_CONFIG = {
 
   async function executeDeleteRow(rIdx){
     if(rIdx < 0 || rIdx >= excelRows.length) return;
+    clearTimeout(excelSaveDebounceTimer);
     const before = excelRows.slice();
     excelRows.splice(rIdx, 1);
     if(excelRows.length === 0){
@@ -4418,7 +4653,7 @@ window.KAYAN_CONFIG = {
 
   // Buttons Event Handlers
   if(excelBtnAddRow) excelBtnAddRow.onclick = () => addExcelRow(true);
-  if(excelTabAddSheet) excelTabAddSheet.onclick = () => addExcelRow(true);
+  if(excelTabAddSheet) excelTabAddSheet.onclick = () => addNewExcelSheet();
 
   if(excelBtnSaveNow){
     excelBtnSaveNow.onclick = () => saveExcelData(true);
@@ -4472,22 +4707,6 @@ window.KAYAN_CONFIG = {
       URL.revokeObjectURL(a.href);
       showToast("تم تصدير ملف الإكسيل بنجاح 📥");
     };
-  }
-
-  // Bottom Sheet Tabs Navigation: أزرار التبويبات السفلية لا تفتح أي نوافذ خارجية وتظل داخل الجدول تماماً مع الحفاظ على حجمه
-  if(excelSheetTabs){
-    excelSheetTabs.querySelectorAll(".excel-tab-item").forEach(tab => {
-      tab.onclick = () => {
-        // تحديث التحديد البصري للشيت النشط فقط بدون فتح أي صفحات أخرى
-        excelSheetTabs.querySelectorAll(".excel-tab-item").forEach(t => t.classList.remove("active-sheet"));
-        tab.classList.add("active-sheet");
-
-        // مسح أي فلترة أو بحث لضمان بقاء الجدول كبيراً وظهور كافة الصفوف دائماً
-        excelFilterQuery = "";
-        if(excelSearchInput) excelSearchInput.value = "";
-        renderExcelGrid();
-      };
-    });
   }
 
   // Backward compatibility alias
@@ -4577,9 +4796,14 @@ window.KAYAN_CONFIG = {
   // التبديل بين الشيتات المنفصلة
   function switchToSheet(sheetId){
     if(!excelSheets[sheetId]) return;
-    // حفظ بيانات الشيت الحالي قبل الانتقال
+    // حفظ بيانات الشيت الحالي وتفريغ أي حفظ مؤجل قبل الانتقال حتى لا تضيع آخر التعديلات
     if(excelSheets[currentSheetKey]){
       excelSheets[currentSheetKey].rows = excelRows;
+    }
+    if(excelSaveDebounceTimer){
+      clearTimeout(excelSaveDebounceTimer);
+      excelSaveDebounceTimer = null;
+      saveExcelData(false);
     }
 
     currentSheetKey = sheetId;
@@ -4726,7 +4950,16 @@ window.KAYAN_CONFIG = {
 
   // استخراج كشف حساب كامل ومفصل لعميل معين (مثل فايق) مجمع 100% من اليومية
   function getClientStatement(clientName){
-    const cleanName = (clientName || "فايق").trim();
+    const cleanName = String(clientName || "").trim();
+    if(!cleanName){
+      return {
+        clientName: "",
+        movements: [],
+        totalExpenses: 0,
+        totalPaid: 0,
+        netBalance: 0
+      };
+    }
     const cLower = cleanName.toLowerCase();
     const movements = [];
     let totalExpenses = 0;
@@ -4741,11 +4974,11 @@ window.KAYAN_CONFIG = {
 
         // مطابقة العميل سواء كُتب اسمه في خانة العميل أو في التفاصيل
         if(rClient === cLower || rClient.includes(cLower) || rDetails.includes(cLower) || rName.includes(cLower)){
-          const amt = parseFloat(r.amount) || 0;
+          const amt = parseNum(r.amount);
           if(amt > 0 || (r.type && r.type.trim()) || (r.name && r.name.trim()) || (r.details && r.details.trim())){
             const t = (r.type || "").trim();
             // تصنيف الحركة: هل هي سداد من العميل أم مصروف منصرف على شقته؟
-            const isPayment = t.includes("تحصيل") || t.includes("إيراد") || t.includes("سداد") || t.includes("دفعة") || t.includes("مستلم");
+            const isPayment = isPaymentType(t);
             if(isPayment){
               totalPaid += amt;
             } else {
@@ -4781,7 +5014,7 @@ window.KAYAN_CONFIG = {
     };
   }
 
-  let activeLedgerClient = "فايق";
+  let activeLedgerClient = "";
 
   // فتح نافذة كشف حساب العميل
   function openClientLedger(clientName){
@@ -4928,7 +5161,7 @@ window.KAYAN_CONFIG = {
 للاستفسار: 01070451554`;
 
     const url = `https://wa.me/?text=${encodeURIComponent(msg)}`;
-    window.open(url, "_blank");
+    window.open(url, "_blank", "noopener,noreferrer");
   }
 
   // تصدير كشف حساب العميل بصيغة Excel CSV
@@ -4941,14 +5174,18 @@ window.KAYAN_CONFIG = {
       csv += [idx + 1, m.date, m.type, m.name, m.details, m.region, m.amount, m.isPayment ? "سداد" : "مصروف"].map(csvCell).join(",") + "\n";
     });
 
-    csv += `\n,"إجمالي المصروفات",,"${data.totalExpenses}",,"إجمالي المسدد","${data.totalPaid}","الصافي المطلوب: ${data.netBalance}"\n`;
+    csv += `\n,${csvCell("إجمالي المصروفات")},,${csvCell(data.totalExpenses)},,${csvCell("إجمالي المسدد")},${csvCell(data.totalPaid)},${csvCell("الصافي المطلوب: " + data.netBalance)}\n`;
 
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
+    link.href = url;
     link.download = `كشف_حساب_${String(data.clientName || "عميل").replace(/[^\p{L}\p{N}_-]+/gu, "_")}_${Date.now()}.csv`;
+    document.body.appendChild(link);
     link.click();
-    showToast(`تم تصدير كشف حساب (${data.clientName}) إلى ملف Excel بنجاح 📥`);
+    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast(`تم تصدير كشف حساب (${data.clientName || "عميل"}) إلى ملف Excel بنجاح 📥`);
   }
 
   // طباعة كشف حساب رسمي للعميل
@@ -4957,17 +5194,22 @@ window.KAYAN_CONFIG = {
   }
 
   // إضافة مصروف سريع لحساب العميل
-  function quickAddLedgerExpense(){
+  async function quickAddLedgerExpense(){
+    if(!activeLedgerClient){
+      showToast("⚠️ اختر عميلاً أو أضف عميلاً جديداً أولاً.");
+      return;
+    }
     const type = prompt("أدخل نوع الصرف (مثال: سباكة / نظافة / كهرباء / صيانة):", "سباكة");
-    if(!type) return;
+    if(!type || !type.trim()) return;
     const desc = prompt("أدخل تفاصيل وبيان الصرف على الشقة:", "صيانة وتصليح");
-    if(!desc) return;
+    if(!desc || !desc.trim()) return;
     const amountStr = prompt("أدخل المبلغ بالجنيه (مثال: 500):", "500");
-    const amount = parseFloat(amountStr) || 0;
+    const amount = parseNum(amountStr);
     if(amount <= 0) return;
 
     // إضافة صف جديد في شيت دفتر اليومية الرئيسي
-    const newRow = makeDefaultRow(excelSheets.journal.rows.length + 1);
+    const beforeLen = excelSheets.journal.rows.length;
+    const newRow = makeDefaultRow(beforeLen + 1);
     newRow.date = new Date().toISOString().split("T")[0];
     newRow.type = type.trim();
     newRow.name = type.trim() + " - " + desc.trim();
@@ -4979,36 +5221,51 @@ window.KAYAN_CONFIG = {
     excelSheets.journal.rows.push(newRow);
     if(currentSheetKey === "journal") excelRows = excelSheets.journal.rows;
 
-    (async () => {
-      try { await writeJournalRows(excelSheets.journal.rows); persistJournalLocal(); }
-      catch(err){ console.error("quickAdd save error:", err); showToast("⚠️ المصروف ما اتحفظش في دفتر اليومية. جرّب تاني."); }
-    })();
+    try {
+      await writeJournalRows(excelSheets.journal.rows);
+      persistJournalLocal();
+    } catch(err){
+      console.error("quickAdd save error:", err);
+      excelSheets.journal.rows.splice(beforeLen, 1);
+      if(currentSheetKey === "journal") excelRows = excelSheets.journal.rows;
+      renderExcelGrid();
+      renderClientLedgerContent();
+      showToast("⚠️ المصروف ما اتحفظش في دفتر اليومية. جرّب تاني.");
+      return;
+    }
+    renderExcelGrid();
     renderClientLedgerContent();
     updateClientOptionsDatalist();
-    showToast(`تم إضافة مصروف (${type} - ${amount} ج.م) لحساب ${activeLedgerClient} ودفتر اليومية بنجاح 💾`);
+    showToast(`تم إضافة مصروف (${type.trim()} - ${amount} ج.م) لحساب ${activeLedgerClient} ودفتر اليومية بنجاح 💾`);
   }
 
   // ربط أزرار كشف الحساب
   function bindClientLedgerEvents(){
     const btnOpen = document.getElementById("excel-btn-client-ledger");
-    if(btnOpen) btnOpen.onclick = () => openClientLedger(activeLedgerClient || "فايق");
+    if(btnOpen) btnOpen.onclick = () => openClientLedger(activeLedgerClient);
 
+    const ledgerModal = document.getElementById("client-ledger-modal");
+    const closeLedger = () => { if(ledgerModal) ledgerModal.style.display = "none"; };
     const btnClose = document.getElementById("ledger-btn-close");
-    if(btnClose){
-      btnClose.onclick = () => {
-        const modal = document.getElementById("client-ledger-modal");
-        if(modal) modal.style.display = "none";
-      };
+    if(btnClose) btnClose.onclick = closeLedger;
+    if(ledgerModal){
+      ledgerModal.addEventListener("click", (e) => { if(e.target === ledgerModal) closeLedger(); });
     }
+    document.addEventListener("keydown", (e) => {
+      if(e.key === "Escape" && ledgerModal && ledgerModal.style.display === "flex") closeLedger();
+    });
 
     const btnAddClient = document.getElementById("ledger-btn-add-client");
     if(btnAddClient){
       btnAddClient.onclick = () => {
-        const name = prompt("أدخل اسم العميل الجديد (مثال: فايق أو د. حسام...):");
+        const name = prompt("أدخل اسم العميل الجديد (مثال: د. حسام...):");
         if(name && name.trim()){
           const clean = name.trim();
           if(!savedClientList.includes(clean)) savedClientList.push(clean);
-          persistAllSheets();
+          persistAllSheets().catch(err => {
+            console.error("add client save error:", err);
+            showToast("⚠️ تعذر حفظ قائمة العملاء في قاعدة البيانات.");
+          });
           openClientLedger(clean);
           updateClientOptionsDatalist();
           showToast(`تم إضافة العميل (${clean}) وتجهيز صفحته بنجاح!`);

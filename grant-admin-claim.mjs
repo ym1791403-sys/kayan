@@ -7,7 +7,7 @@ import { getAuth } from "firebase-admin/auth";
 
 const uid = process.argv[2];
 if (!uid) {
-  throw new Error("Usage: node scripts/grant-admin-claim.mjs <Firebase-Auth-UID>");
+  throw new Error("Usage: node grant-admin-claim.mjs <Firebase-Auth-UID>");
 }
 
 initializeApp({ credential: applicationDefault() });

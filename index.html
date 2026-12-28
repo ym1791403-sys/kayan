@@ -3,10 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://cdnjs.cloudflare.com; connect-src 'self' https://kyan-b9581-default-rtdb.firebaseio.com wss://kyan-b9581-default-rtdb.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebasestorage.googleapis.com https://kyan-b9581.firebasestorage.app https://*.supabase.co https://api.cloudinary.com https://res.cloudinary.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://drive.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests">
-<meta http-equiv="X-Content-Type-Options" content="nosniff">
-<meta http-equiv="X-Frame-Options" content="DENY">
-<meta http-equiv="X-XSS-Protection" content="1; mode=block">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://cdnjs.cloudflare.com https://kyan-b9581-default-rtdb.firebaseio.com https://*.firebaseio.com; connect-src 'self' https://kyan-b9581-default-rtdb.firebaseio.com https://*.firebaseio.com wss://kyan-b9581-default-rtdb.firebaseio.com wss://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebasestorage.googleapis.com https://kyan-b9581.firebasestorage.app https://aukgffncivmphxfnocej.supabase.co https://moerhnrfwknjmpycwqaz.supabase.co https://api.cloudinary.com https://res.cloudinary.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://drive.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>كيان سيتي للتطوير العقاري وإدارة الأصول | Kayan City</title>
 <meta name="description" content="كيان سيتي للتطوير العقاري وإدارة الأصول في أسيوط: شقق للبيع، إدارة وتأجير وحدات، صيانة وتحصيل مالي وتقارير شهرية للملاك.">
@@ -56,7 +53,6 @@
 <!-- ========================================== -->
 <!-- 4. الخطوط -->
 <!-- ========================================== -->
-<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -69,6 +65,7 @@
   --bg-card-hover: rgba(22, 38, 68, 0.9);
   --surface: #0d172a;
   --border: rgba(201, 169, 110, 0.25);
+  --gold-border-glow: rgba(212, 175, 55, 0.45);
   --border-subtle: rgba(255, 255, 255, 0.08);
   --gold: #d4af37;
   --gold-light: #f7e7b4;
@@ -182,6 +179,7 @@ body {
 }
 
 .navbar {
+  position: relative;
   pointer-events: auto;
   width: calc(100% - 36px);
   max-width: 1200px;
@@ -656,16 +654,21 @@ section {
 
 .card-badge {
   position: absolute;
-  top: 16px;
-  right: 16px;
-  background: rgba(8, 15, 28, 0.85);
+  top: 12px;
+  right: 12px;
+  max-width: calc(100% - 24px);
+  background: rgba(8, 15, 28, 0.88);
   backdrop-filter: blur(8px);
   border: 1px solid var(--border);
   color: var(--gold-light);
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   font-weight: 700;
-  padding: 5px 14px;
+  padding: 5px 12px;
   border-radius: 999px;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   z-index: 2;
 }
 
@@ -703,17 +706,32 @@ section {
   filter: grayscale(40%) contrast(90%);
 }
 
-.card-price {
+.card-img-bottom {
   position: absolute;
-  bottom: 16px;
-  left: 16px;
+  bottom: 12px;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.card-price {
+  position: static;
+  flex: 0 1 auto;
+  min-width: 0;
   background: var(--gold-gradient);
   color: #091322;
-  font-size: 0.95rem;
+  font-size: 0.84rem;
+  line-height: 1.35;
   font-weight: 800;
-  padding: 6px 16px;
+  padding: 5px 12px;
   border-radius: var(--radius-sm);
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+  pointer-events: auto;
 }
 
 .card-body {
@@ -741,12 +759,14 @@ section {
 
 .card-features {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
+  gap: 8px 12px;
   border-top: 1px solid var(--border-subtle);
   border-bottom: 1px solid var(--border-subtle);
   padding: 14px 0;
   margin-bottom: 20px;
-  font-size: 0.88rem;
+  font-size: 0.86rem;
   color: #c0cee0;
 }
 
@@ -754,6 +774,7 @@ section {
   display: flex;
   align-items: center;
   gap: 6px;
+  white-space: nowrap;
 }
 
 .card-feature-item svg {
@@ -1805,8 +1826,8 @@ button, a, input, select { touch-action: manipulation; }
 
 @media (max-width: 992px) {
   .nav-mobile-toggle { display: flex; }
-  .nav-links { position: fixed; top: 72px; right: 0; left: 0; background: rgba(8, 15, 28, 0.98); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); border-bottom: 1px solid var(--border); flex-direction: column; padding: 20px 24px; gap: 12px; display: none; box-shadow: 0 20px 40px rgba(0,0,0,0.6); z-index: 999; }
-  .nav-links.mobile-open { display: flex; animation: navSlideDown 0.25s ease forwards; }
+  .nav-links { position: absolute; top: calc(100% + 10px); right: 0; left: 0; background: #070e1c; border: 1px solid var(--border); border-radius: 16px; flex-direction: column; padding: 16px 20px; gap: 6px; display: none; box-shadow: 0 24px 48px rgba(0,0,0,0.85); z-index: 999; }
+  .nav-links.mobile-open { display: flex; animation: navSlideDown 0.2s ease forwards; }
   .nav-links a { font-size: 1.05rem; padding: 10px 14px; border-radius: 8px; display: block; border-bottom: 1px solid rgba(255, 255, 255, 0.05); }
   .nav-links a:hover { background: rgba(212, 175, 55, 0.1); color: var(--gold-light); }
   .contact-container { grid-template-columns: 1fr; padding: 28px; }
@@ -1850,7 +1871,6 @@ button, a, input, select { touch-action: manipulation; }
 /* ===== Polish & performance ===== */
 :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 #services,#contact,footer{content-visibility:auto;contain-intrinsic-size:1px 700px}
-.property-card{content-visibility:auto;contain-intrinsic-size:auto 430px}
 .property-card img{background:var(--surface)}
 .pager{display:flex;align-items:center;justify-content:center;gap:14px;padding:18px 8px;flex-wrap:wrap}
 .pager-info{color:var(--text-muted);font-weight:600;font-size:.9rem}
@@ -1871,25 +1891,35 @@ button, a, input, select { touch-action: manipulation; }
 .hero-viewport{contain:layout paint}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 .video-play-badge {
-  position: absolute;
-  bottom: 12px;
-  right: 12px;
-  background: rgba(13, 23, 42, 0.88);
+  position: static;
+  flex-shrink: 0;
+  white-space: nowrap;
+  pointer-events: auto;
+  background: rgba(13, 23, 42, 0.92);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   border: 1px solid var(--gold);
   color: var(--gold-light);
-  padding: 6px 14px;
+  padding: 6px 12px;
   border-radius: 20px;
-  font-size: 0.82rem;
+  font-size: 0.78rem;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   cursor: pointer;
   z-index: 4;
   transition: all 0.25s ease;
   font-family: inherit;
+}
+@media print {
+  body > *:not(#integrated-admin-panel) { display: none !important; }
+  #integrated-admin-panel { position: static !important; display: block !important; overflow: visible !important; background: #fff !important; }
+  #integrated-admin-panel > aside, #integrated-admin-panel > main > *:not(#admin-tab-journal), #admin-tab-journal > *:not(#client-ledger-modal) { display: none !important; }
+  #client-ledger-modal { position: static !important; display: block !important; background: #fff !important; padding: 0 !important; }
+  #client-ledger-modal > div { max-width: 100% !important; max-height: none !important; border: none !important; box-shadow: none !important; border-radius: 0 !important; background: #fff !important; }
+  #client-ledger-modal > div > *:not(#ledger-print-area) { display: none !important; }
+  #ledger-print-area { overflow: visible !important; padding: 0 !important; }
 }
 .video-play-badge:hover {
   background: var(--gold);
@@ -2478,7 +2508,7 @@ input[aria-invalid="true"]{border-color:#ef4444!important;outline:2px solid rgba
       <li><a href="#properties">الوحدات والمشاريع</a></li>
       <li><a href="#services">خدمات الإدارة</a></li>
       <li><a href="#contact">تواصل معنا</a></li>
-      <li><a href="terms.html">الشروط والخصوصية</a></li>
+      <li><a href="/terms">الشروط والخصوصية</a></li>
     </ul>
 
     <div class="nav-cta">
@@ -2653,11 +2683,11 @@ input[aria-invalid="true"]{border-color:#ef4444!important;outline:2px solid rgba
     </div>
 
     <div class="filter-tabs">
-      <button class="tab-btn active" data-filter="all">جميع الوحدات</button>
-      <button class="tab-btn" data-filter="ownership">تمليك</button>
-      <button class="tab-btn" data-filter="rent">إيجار</button>
-      <button class="tab-btn" data-filter="furnished">مفروش وطلاب</button>
-      <button class="tab-btn" data-filter="shops">محلات</button>
+      <button type="button" class="tab-btn active" data-filter="all">جميع الوحدات</button>
+      <button type="button" class="tab-btn" data-filter="ownership">تمليك</button>
+      <button type="button" class="tab-btn" data-filter="rent">إيجار</button>
+      <button type="button" class="tab-btn" data-filter="furnished">مفروش وطلاب</button>
+      <button type="button" class="tab-btn" data-filter="shops">محلات</button>
     </div>
 
     <!-- Dynamic Container -->
@@ -2729,8 +2759,8 @@ input[aria-invalid="true"]{border-color:#ef4444!important;outline:2px solid rgba
       <div class="contact-form">
         <h4 style="font-size:1.4rem; color:#fff; margin-bottom:18px;">طلب حجز</h4>
         <div role="tablist" aria-label="نوع طلب الحجز" style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:18px;">
-          <button type="button" role="tab" data-booking-tab="rent" aria-pressed="true" style="padding:12px; border-radius:12px; border:1px solid var(--gold); background:rgba(212,175,55,0.15); color:#fff; font-weight:800; cursor:pointer;">طلب حجز إيجار</button>
-          <button type="button" role="tab" data-booking-tab="own" aria-pressed="false" style="padding:12px; border-radius:12px; border:1px solid rgba(255,255,255,0.25); background:transparent; color:#fff; font-weight:800; cursor:pointer;">طلب حجز تمليك</button>
+          <button type="button" role="tab" data-booking-tab="rent" aria-selected="true" style="padding:12px; border-radius:12px; border:1px solid var(--gold); background:rgba(212,175,55,0.15); color:#fff; font-weight:800; cursor:pointer;">طلب حجز إيجار</button>
+          <button type="button" role="tab" data-booking-tab="own" aria-selected="false" style="padding:12px; border-radius:12px; border:1px solid rgba(255,255,255,0.25); background:transparent; color:#fff; font-weight:800; cursor:pointer;">طلب حجز تمليك</button>
         </div>
         <form id="booking-request-form" novalidate>
           <!-- Honeypot anti-bot protection -->
@@ -2760,7 +2790,7 @@ input[aria-invalid="true"]{border-color:#ef4444!important;outline:2px solid rgba
           </div>
           <div class="form-error" id="booking-form-error" role="alert" aria-live="polite"></div>
           <button type="submit" id="booking-submit-btn" class="btn-primary" style="width:100%; justify-content:center; padding:14px; margin-top:10px;">إرسال طلب الحجز فوراً</button>
-          <p class="form-legal-hint">بإرسالك للطلب، أنت توافق على <a href="terms.html" target="_blank" rel="noopener noreferrer">الشروط والأحكام</a> و <a href="privacy.html" target="_blank" rel="noopener noreferrer">سياسة الخصوصية</a></p>
+          <p class="form-legal-hint">بإرسالك للطلب، أنت توافق على <a href="/terms" target="_blank" rel="noopener noreferrer">الشروط والأحكام</a> و <a href="/privacy" target="_blank" rel="noopener noreferrer">سياسة الخصوصية</a></p>
         </form>
       </div>
     </div>
@@ -2829,8 +2859,8 @@ input[aria-invalid="true"]{border-color:#ef4444!important;outline:2px solid rgba
           <li><a href="#properties">الشقق المتاحة</a></li>
           <li><a href="#services">خدمات الإدارة</a></li>
           <li><a href="#contact">تواصل معنا</a></li>
-          <li><a href="terms.html">الشروط والأحكام</a></li>
-          <li><a href="privacy.html">سياسة الخصوصية</a></li>
+          <li><a href="/terms">الشروط والأحكام</a></li>
+          <li><a href="/privacy">سياسة الخصوصية</a></li>
         </ul>
       </div>
 
@@ -2892,11 +2922,11 @@ input[aria-invalid="true"]{border-color:#ef4444!important;outline:2px solid rgba
       </div>
     <div class="footer-bottom">
       <div class="footer-legal-links">
-        <a href="terms.html">الشروط والأحكام</a>
+        <a href="/terms">الشروط والأحكام</a>
         <span class="sep">•</span>
-        <a href="privacy.html">سياسة الخصوصية</a>
+        <a href="/privacy">سياسة الخصوصية</a>
         <span class="sep">•</span>
-        <a href="security.html">سياسة الأمان والشفافية</a>
+        <a href="/security">سياسة الأمان والشفافية</a>
       </div>
       <p>© 2026 شركة كيان سيتي للتطوير العقاري وإدارة الأصول. جميع الحقوق محفوظة.</p>
       <p class="dev-credit" dir="ltr">Developed by <a href="https://wa.me/201095046646" target="_blank" rel="noopener noreferrer">JOO</a> &amp; <a href="https://wa.me/201015366757" target="_blank" rel="noopener noreferrer">Malak</a></p>
@@ -2918,7 +2948,7 @@ input[aria-invalid="true"]{border-color:#ef4444!important;outline:2px solid rgba
     <p style="color:var(--text-muted); font-size:0.92rem; margin-bottom:20px;">أدخل الرقم السري للتحكم في الوحدات وسجل الطلاب والإعلانات:</p>
     
     <form id="passcode-form">
-      <input type="password" class="passcode-input" id="passcode-input" placeholder="الرقم السري" autocomplete="current-password" inputmode="numeric" required>
+      <input type="password" class="passcode-input" id="passcode-input" placeholder="الرقم السري" autocomplete="current-password" required>
       <button type="submit" class="btn-primary" style="width:100%; justify-content:center; padding:13px; margin-bottom:12px;">دخول لوحة التحكم</button>
       <button type="button" class="btn-outline" id="passcode-cancel" style="width:100%; justify-content:center;">إلغاء</button>
       <div id="passcode-err" style="color:#ef4444; font-size:0.88rem; font-weight:700; margin-top:12px; display:none;">الرقم السري غير صحيح</div>
@@ -3048,7 +3078,7 @@ input[aria-invalid="true"]{border-color:#ef4444!important;outline:2px solid rgba
   <main class="admin-main">
     <header style="display:flex; justify-content:space-between; align-items:center; margin-bottom:28px; flex-wrap:wrap; gap:16px;">
       <div>
-        <h1 id="admin-page-title" style="font-family:'Cairo', system-ui, -apple-system, sans-serif; font-size:1.9rem; color:#fff;">إدارة الشقق والوحدات المعروضة</h1>
+        <h2 id="admin-page-title" style="font-family:'Cairo', system-ui, -apple-system, sans-serif; font-size:1.9rem; color:#fff;">إدارة الشقق والوحدات المعروضة</h2>
         <p style="color:var(--text-muted); font-size:0.92rem;">تحكم كامل في الأسعار، الصور، وحالة البيع (متاح / محجوز / تم البيع)</p>
       </div>
 
@@ -3227,15 +3257,15 @@ input[aria-invalid="true"]{border-color:#ef4444!important;outline:2px solid rgba
           <div class="form-grid-2">
             <div class="form-field-admin full">
               <label>نص الإعلان أو العرض</label>
-              <input type="text" id="admin-ad-text" placeholder="اكتب نص الإعلان الذي تريده...">
+              <input type="text" id="admin-ad-text" maxlength="300" placeholder="اكتب نص الإعلان الذي تريده...">
             </div>
             <div class="form-field-admin">
               <label>شارة العرض (Badge)</label>
-              <input type="text" id="admin-ad-tag" placeholder="مثال: خصم 20%">
+              <input type="text" id="admin-ad-tag" maxlength="60" placeholder="مثال: خصم 20%">
             </div>
             <div class="form-field-admin">
               <label>نص زر الحجز / الإجراء</label>
-              <input type="text" id="admin-ad-btn-text" placeholder="مثال: احجز الآن">
+              <input type="text" id="admin-ad-btn-text" maxlength="60" placeholder="مثال: احجز الآن">
             </div>
           </div>
 
@@ -3366,9 +3396,9 @@ input[aria-invalid="true"]{border-color:#ef4444!important;outline:2px solid rgba
           </div>
 
           <div class="excel-tools-bar">
-            <button class="excel-btn excel-btn-primary" id="excel-btn-add-row" title="إضافة صف جديد في نهاية الجدول (أو اضغط Enter في آخر خلية)">
+            <button type="button" class="excel-btn excel-btn-primary" id="excel-btn-add-row" title="إضافة صف جديد في نهاية الجدول (أو اضغط Enter في آخر خلية)">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-              <span>+ إضافة صف</span>
+              <span>إضافة صف</span>
             </button>
             <button class="excel-btn" id="excel-btn-save-now" title="حفظ فوري لجميع البيانات في قاعدة البيانات">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
@@ -3563,7 +3593,7 @@ input[aria-invalid="true"]{border-color:#ef4444!important;outline:2px solid rgba
 
             <!-- Client Selector Bar -->
             <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-              <label style="color:var(--gold); font-size:0.88rem; font-weight:700;">اختر العميل:</label>
+              <label for="ledger-client-select" style="color:var(--gold); font-size:0.88rem; font-weight:700;">اختر العميل:</label>
               <select id="ledger-client-select" style="background:#070d18; border:1px solid var(--gold); color:#fff; padding:8px 16px; border-radius:8px; font-size:0.95rem; font-weight:700; outline:none; min-width:180px; cursor:pointer;">
                 <option value="">(اختر العميل...)</option>
               </select>
@@ -3691,7 +3721,7 @@ input[aria-invalid="true"]{border-color:#ef4444!important;outline:2px solid rgba
   <div class="admin-sub-card">
     <div class="box-header" style="margin-bottom:20px;">
       <h3 id="admin-modal-title" style="color:#fff; font-size:1.35rem;">إضافة شقة / وحدة جديدة</h3>
-      <button id="admin-modal-close" style="background:none; border:none; color:var(--text-muted); font-size:1.6rem; cursor:pointer;">&times;</button>
+      <button type="button" id="admin-modal-close" style="background:none; border:none; color:var(--text-muted); font-size:1.6rem; cursor:pointer;">&times;</button>
     </div>
 
     <form id="admin-property-form">
@@ -3700,7 +3730,7 @@ input[aria-invalid="true"]{border-color:#ef4444!important;outline:2px solid rgba
       <div class="form-grid-2">
         <div class="form-field-admin">
           <label>اسم الشقة أو الوحدة</label>
-          <input type="text" id="form-prop-title" placeholder="مثال: جناح الجامعة الفندقي — K101" required>
+          <input type="text" id="form-prop-title" maxlength="120" placeholder="مثال: جناح الجامعة الفندقي — K101" required>
         </div>
 
         <div class="form-field-admin">
@@ -3715,7 +3745,7 @@ input[aria-invalid="true"]{border-color:#ef4444!important;outline:2px solid rgba
 
         <div class="form-field-admin">
           <label>السعر (اكتب السعر مباشرة: مثال 850,000 ج.م أو 6,500 ج.م)</label>
-          <input type="text" id="form-prop-price" placeholder="اكتب السعر مباشرة (مثال: 850,000 ج.م)" autocomplete="off" required>
+          <input type="text" id="form-prop-price" maxlength="60" placeholder="اكتب السعر مباشرة (مثال: 850,000 ج.م)" autocomplete="off" required>
         </div>
 
         <div class="form-field-admin">
@@ -3729,27 +3759,27 @@ input[aria-invalid="true"]{border-color:#ef4444!important;outline:2px solid rgba
 
         <div class="form-field-admin full">
           <label>الموقع التفصيلي</label>
-          <input type="text" id="form-prop-location" placeholder="مثال: أمام بوابة جامعة أسيوط الرئيسية" required>
+          <input type="text" id="form-prop-location" maxlength="150" placeholder="مثال: أمام بوابة جامعة أسيوط الرئيسية" required>
         </div>
 
         <div class="form-field-admin">
           <label>المساحة</label>
-          <input type="text" id="form-prop-area" placeholder="مثال: 120 م²" required>
+          <input type="text" id="form-prop-area" maxlength="40" placeholder="مثال: 120 م²" required>
         </div>
 
         <div class="form-field-admin">
           <label>الغرف والمواصفات</label>
-          <input type="text" id="form-prop-rooms" placeholder="مثال: 3 غرف ماستر" required>
+          <input type="text" id="form-prop-rooms" maxlength="60" placeholder="مثال: 3 غرف ماستر" required>
         </div>
 
         <div class="form-field-admin">
           <label>الحمامات والتجهيزات</label>
-          <input type="text" id="form-prop-baths" placeholder="مثال: 2 حمام فاخر" required>
+          <input type="text" id="form-prop-baths" maxlength="60" placeholder="مثال: 2 حمام فاخر" required>
         </div>
 
         <div class="form-field-admin">
           <label>شارة التميز (Badge)</label>
-          <input type="text" id="form-prop-badge" placeholder="مثال: متاح للحجز، أو إطلالة نيلية">
+          <input type="text" id="form-prop-badge" maxlength="60" placeholder="مثال: متاح للحجز، أو إطلالة نيلية">
         </div>
 
         <div class="form-field-admin full">
@@ -3774,7 +3804,7 @@ input[aria-invalid="true"]{border-color:#ef4444!important;outline:2px solid rgba
           <div style="background:rgba(255,255,255,0.03); border:1px solid var(--border-subtle); border-radius:10px; padding:14px;">
             <div style="font-size:0.85rem; font-weight:600; color:#fff; margin-bottom:6px;">🎥 ارفع فيديو من جهازك أو ضع رابط</div>
             <input type="text" id="form-prop-video-url" placeholder="الصق هنا رابط الفيديو (YouTube، Shorts، Google Drive، أو رابط MP4 مباشر)" style="width:100%; margin:0 0 6px 0;">
-            <div style="font-size:0.75rem; color:var(--gold); margin-bottom:12px;">💡 الرفع المباشر من الموقع لحد 100 ميجا (MP4/WebM). الفيديو الأكبر: الصق رابط YouTube أو Google Drive.</div>
+            <div style="font-size:0.75rem; color:var(--gold); margin-bottom:12px;">💡 الرفع المباشر من الموقع لحد 100 ميجا (MP4 / WebM / MOV). الفيديو الأكبر: الصق رابط YouTube أو Google Drive.</div>
 
             <div style="font-size:0.85rem; font-weight:600; color:#fff; margin-bottom:6px;">📁 اختيار فيديو من الجهاز (لحد 100 ميجا):</div>
             <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
@@ -3782,7 +3812,7 @@ input[aria-invalid="true"]{border-color:#ef4444!important;outline:2px solid rgba
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="23 7 16 12 23 17 23 7"></polygon><rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect></svg>
                 <span>اختيار فيديو من الجهاز</span>
               </label>
-              <input type="file" id="form-prop-video-file" accept="video/mp4,video/webm,.mp4,.webm" style="display:none">
+              <input type="file" id="form-prop-video-file" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.m4v" style="display:none">
               <button type="button" class="btn-outline" id="form-prop-video-clear" style="padding:9px 16px; display:none; color:#ef4444; border-color:#ef4444;">حذف الفيديو</button>
             </div>
 
