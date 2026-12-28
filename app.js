@@ -15,7 +15,7 @@ window.KAYAN_CONFIG = {
   ADMIN_EMAIL: "admin@kayancity.com",
   // App Check: الصق Site key بتاع reCAPTCHA v3 هنا بعد تسجيله في Firebase Console.
   // سيبه فاضي لحد ما تسجّل التطبيق؛ تفعيل Enforce قبل وضع المفتاح واختبار الموقع هيقطع البيانات.
-  APPCHECK_SITE_KEY: ""
+  APPCHECK_SITE_KEY: "6LeK8FIuAAAAANsGxJ46e3KJIIRguclO1wd2K9dC"
 };
 
 // ========================================================
@@ -355,7 +355,7 @@ window.KAYAN_CONFIG = {
   try {
     if(fbApp && CFG.APPCHECK_SITE_KEY && firebase.appCheck){
       appCheck = firebase.appCheck();
-      appCheck.activate(new firebase.appCheck.ReCaptchaV3Provider(CFG.APPCHECK_SITE_KEY), true);
+      appCheck.activate(new firebase.appCheck.ReCaptchaEnterpriseProvider(CFG.APPCHECK_SITE_KEY), true);
     }
   } catch(e){ console.warn("App Check init failed", e); appCheck = null; }
   // طلبات RTDB REST لازم تحمل توكن App Check، وإلا Enforce هيمنعها حتى لو SDK شغال.
