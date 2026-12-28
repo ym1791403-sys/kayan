@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://cdnjs.cloudflare.com https://kyan-b9581-default-rtdb.firebaseio.com https://*.firebaseio.com; connect-src 'self' https://kyan-b9581-default-rtdb.firebaseio.com https://*.firebaseio.com wss://kyan-b9581-default-rtdb.firebaseio.com wss://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebasestorage.googleapis.com https://kyan-b9581.firebasestorage.app https://aukgffncivmphxfnocej.supabase.co https://moerhnrfwknjmpycwqaz.supabase.co https://api.cloudinary.com https://res.cloudinary.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://drive.google.com https://*.firebaseio.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://www.google.com https://www.gstatic.com/recaptcha/ https://cdnjs.cloudflare.com https://kyan-b9581-default-rtdb.firebaseio.com https://*.firebaseio.com; connect-src 'self' https://content-firebaseappcheck.googleapis.com https://www.google.com https://kyan-b9581-default-rtdb.firebaseio.com https://*.firebaseio.com wss://kyan-b9581-default-rtdb.firebaseio.com wss://*.firebaseio.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebasestorage.googleapis.com https://kyan-b9581.firebasestorage.app https://aukgffncivmphxfnocej.supabase.co https://moerhnrfwknjmpycwqaz.supabase.co https://api.cloudinary.com https://res.cloudinary.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; frame-src https://www.google.com https://www.youtube-nocookie.com https://player.vimeo.com https://drive.google.com https://*.firebaseio.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>كيان سيتي للتطوير العقاري وإدارة الأصول | Kayan City</title>
 <meta name="description" content="كيان سيتي للتطوير العقاري وإدارة الأصول في أسيوط: شقق للبيع، إدارة وتأجير وحدات، صيانة وتحصيل مالي وتقارير شهرية للملاك.">
@@ -3694,8 +3694,12 @@ input[aria-invalid="true"]{border-color:#ef4444!important;outline:2px solid rgba
 
         <div class="kpi-row">
           <div class="admin-kpi">
-            <div class="kpi-label">إجمالي القيمة الإيجارية الشهرية</div>
-            <div class="kpi-number" id="stats-total-val" style="color:var(--gold)">0 ج.م</div>
+            <div class="kpi-label">إجمالي القيمة الإيجارية (إيجار/مفروش/محلات)</div>
+            <div class="kpi-number" id="stats-rent-val" style="color:var(--gold)">0 ج.م</div>
+          </div>
+          <div class="admin-kpi">
+            <div class="kpi-label">إجمالي قيمة وحدات التمليك</div>
+            <div class="kpi-number" id="stats-ownership-val" style="color:var(--gold)">0 ج.م</div>
           </div>
           <div class="admin-kpi success">
             <div class="kpi-label">متحصلات الوحدات المباعة والمؤجرة</div>
@@ -3931,6 +3935,7 @@ input[aria-invalid="true"]{border-color:#ef4444!important;outline:2px solid rgba
 
 <!-- Firebase (Realtime Database + Authentication) -->
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js" integrity="sha384-AQ3POAMqIhwS81FrUH95ekxqBZHeP5tG2JfEL3+7GuTtfRLWnrRh32UxwzM+//A9" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check-compat.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js" integrity="sha384-TnlRYaR4JYz/lpaGuaiU61PjNberSA4vjLjtF+oRC/IkohkJqnWxw5EmDSOt1vA1" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js" integrity="sha384-1/m+A1jVWbD3yiK3/vtFvm1+LjK1WLpSoDY+Kaxppwn/yP9BVSgdHTNQVOjrzUO5" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js" integrity="sha384-6I0gWsz4FIAr30c0TxIxJnPQuJiZ1FfILdZrgJdjxTH3R8dgPGTvexbyqTvReV6Z" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
