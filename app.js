@@ -1331,7 +1331,8 @@ window.KAYAN_CONFIG = {
       if(snap.get(it.id) !== JSON.stringify(it)) up.push(it);
     });
     snap.forEach((_, id) => { if(!keep.has(id)) del.push(id); });
-    if(!db || (!up.length && !del.length)) return Promise.resolve();
+    if(!up.length && !del.length) return Promise.resolve();
+    if(!db) return Promise.reject(new Error("database-unavailable"));
     const stamps = created[table];
     up.forEach(it => { if(!stamps.has(it.id)) stamps.set(it.id, Date.now()); });
     const run = queue.then(async () => {
@@ -1373,18 +1374,20 @@ window.KAYAN_CONFIG = {
   function saveProps(p){ PROPS = p; return syncTable("properties", p); }
   function getAd(){ return AD || EMPTY_AD; }
   function saveAd(a){
-    if(!isAdmin) return;
+    if(!isAdmin) return Promise.reject(new Error("admin-required"));
     AD = a;
     try { localStorage.setItem("kayan_ad_banner", JSON.stringify(a)); } catch(e){}
     renderPublicAd();
     if(isAdmin) loadAdminAd();
-    if(!db) return;
-    queue = queue.then(async () => {
-      await db.ref("settings/ad_banner").set({ value: JSON.parse(JSON.stringify(a)) });
-    }).catch(err => {
-      console.error("saveAd error:", err);
-      showToast("⚠️ فشل حفظ الإعلان في قاعدة البيانات: " + (err.message || ""));
+    if(!db) return Promise.reject(new Error("database-unavailable"));
+    const run = queue.then(async () => {
+      await Promise.race([
+        db.ref("settings/ad_banner").set({ value: JSON.parse(JSON.stringify(a)) }),
+        new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 15000))
+      ]);
     });
+    queue = run.catch(() => {});
+    return run;
   }
 
   async function loadPublic(){
@@ -1726,7 +1729,8 @@ window.KAYAN_CONFIG = {
   }
 
   // Admin: Change Status directly
-  window.adminChangeStatus = function(id, newStatus){
+  window.adminChangeStatus = async function(id, newStatus){
+    const before = PROPS;
     const props = PROPS.map(p => ({...p}));
     const item = props.find(p => p.id === id);
     if(item){
@@ -1734,8 +1738,16 @@ window.KAYAN_CONFIG = {
       if(newStatus === "sold") item.badge = "تم البيع";
       else if(newStatus === "available") item.badge = "متاح للحجز الفوري";
       else if(newStatus === "reserved") item.badge = "محجوز مؤقتاً";
-
-      saveProps(props);
+      try {
+        await saveProps(props);
+      } catch(err){
+        console.error("status save error:", err);
+        PROPS = before;
+        renderAdminTable();
+        renderPublicProperties();
+        showToast("⚠️ حالة الشقة ما اتحفظتش. جرّب تاني.");
+        return;
+      }
       renderAdminTable();
       renderPublicProperties();
       showToast("تم تحديث حالة الشقة فوراً في الموقع!");
@@ -1901,6 +1913,8 @@ window.KAYAN_CONFIG = {
         }
       };
       xhr.onerror = () => reject(new Error("cloudinary-upload-network"));
+      xhr.timeout = 10 * 60 * 1000;
+      xhr.ontimeout = () => reject(new Error("cloudinary-upload-timeout"));
       xhr.send(form);
     });
   }
@@ -1927,6 +1941,8 @@ window.KAYAN_CONFIG = {
         }
       };
       xhr.onerror = () => reject(new Error("supabase-upload-network"));
+      xhr.timeout = 10 * 60 * 1000;
+      xhr.ontimeout = () => reject(new Error("supabase-upload-timeout"));
       xhr.send(file);
     });
   }
@@ -2480,6 +2496,7 @@ window.KAYAN_CONFIG = {
     }
     const id = document.getElementById("form-prop-id").value;
     const props = PROPS.map(p => ({...p}));
+    let replacedVideo = "";
 
     const newObj = {
       id: id || "prop_" + Date.now(),
@@ -2499,12 +2516,11 @@ window.KAYAN_CONFIG = {
     if(id){
       const idx = props.findIndex(p => p.id === id);
       if(idx !== -1){
-        const oldVideo = props[idx].video;
+        replacedVideo = props[idx].video || "";
         // الحفاظ على الحقول الإضافية (صور المعرض/واتساب/وصف) عند التعديل
         const keep = {};
         ["images","gallery","whatsapp","description"].forEach(k => { if(props[idx][k] !== undefined) keep[k] = props[idx][k]; });
         props[idx] = { ...keep, ...newObj };
-        if(oldVideo && oldVideo !== newObj.video) deleteRtdbVideo(oldVideo);
       }
     } else {
       props.unshift(newObj);
@@ -2535,6 +2551,7 @@ window.KAYAN_CONFIG = {
     } finally {
       if(submitBtn){ submitBtn.disabled = false; submitBtn.textContent = submitLabel; }
     }
+    if(replacedVideo && replacedVideo !== newObj.video) deleteRtdbVideo(replacedVideo);
     renderAdminTable();
     renderPublicProperties();
     addModal.classList.remove("open");
@@ -2595,14 +2612,23 @@ window.KAYAN_CONFIG = {
   });
 
   // Toggle Month Payment on click
-  window.adminToggleStudentMonth = function(studentId, monthKey){
+  window.adminToggleStudentMonth = async function(studentId, monthKey){
     const list = getStudents();
     const st = list.find(s => s.id === studentId);
     if(!st) return;
     if(!st.months) st.months = {};
-    st.months[monthKey] = !st.months[monthKey];
-    saveStudents(list).catch(() => {});
+    const was = !!st.months[monthKey];
+    st.months[monthKey] = !was;
     renderStudentsTable();
+    try {
+      await saveStudents(list);
+    } catch(err){
+      console.error("student month save error:", err);
+      st.months[monthKey] = was;
+      renderStudentsTable();
+      showToast("⚠️ السداد ما اتحفظش. جرّب تاني.");
+      return;
+    }
     const statusText = st.months[monthKey] ? "تم تسجيل سداد" : "تم إلغاء سداد";
     showToast(`${statusText} شهر ${monthKey} للطالب: ${esc(st.name)}`);
   };
@@ -2830,9 +2856,10 @@ window.KAYAN_CONFIG = {
 
   // Student Form Submit
   if(studentForm){
-    studentForm.addEventListener("submit", (e) => {
+    studentForm.addEventListener("submit", async (e) => {
       e.preventDefault();
       const id = document.getElementById("form-student-id").value;
+      const before = getStudents().map(s => ({...s, months: {...(s.months || {})}}));
       const list = getStudents();
 
       const newStudent = {
@@ -2863,7 +2890,17 @@ window.KAYAN_CONFIG = {
         list.unshift(newStudent);
       }
 
-      saveStudents(list).catch(() => {});
+      try {
+        await saveStudents(list);
+        const saved = await readDbRecord("students", newStudent.id);
+        if(!saved) throw new Error("save-not-confirmed");
+      } catch(err){
+        console.error("student save error:", err);
+        STUDENTS = before;
+        renderStudentsTable();
+        showToast("⚠️ بيانات الطالب ما اتحفظتش. جرّب تاني.");
+        return;
+      }
       renderStudentsTable();
       studentModal.classList.remove("open");
       showToast(id ? "تم حفظ وتعديل بيانات الطالب بنجاح!" : "تمت إضافة الطالب الجديد إلى السجل بنجاح!");
@@ -2897,7 +2934,7 @@ window.KAYAN_CONFIG = {
       return;
     }
 
-    let csv = "\uFEFFم,اسم الطالب,رقم الموبايل,البلد,الكلية,العمارة,الشقة والدور,العنوان,المالك,المشرف المسؤول,الإيجار الشهري,التأمين,الملاحظات,ش 10,ش 11,ش 12,ش 1,ش 2,ش 3,ش 4,ش 5,ش 6,ش 7\n";
+    let csv = "\uFEFFم,اسم الطالب,رقم الموبايل,البلد,الكلية,العمارة,الشقة والدور,العنوان,المالك,المشرف المسؤول,الإيجار الشهري,التأمين,الملاحظات,ش 10,ش 11,ش 12,ش 1,ش 2,ش 3,ش 4,ش 5,ش 6,ش 7,ش 8,ش 9\n";
 
     list.forEach((st, i) => {
       const row = [
@@ -2988,7 +3025,7 @@ window.KAYAN_CONFIG = {
     }
   });
 
-  btnSaveAd?.addEventListener("click", () => {
+  btnSaveAd?.addEventListener("click", async () => {
     const txt = (adminAdText.value || "").trim();
     if(adminAdEnabled.checked && !txt){
       showToast("⚠️ يرجى كتابة نص الإعلان أولاً قبل الحفظ");
@@ -3001,7 +3038,8 @@ window.KAYAN_CONFIG = {
       tag: (adminAdTag.value || "").trim(),
       btnText: (adminAdBtnText.value || "").trim() || "احجز الآن"
     };
-    saveAd(a);
+    try { await saveAd(a); }
+    catch(err){ console.error("saveAd error:", err); showToast("⚠️ الإعلان ما اتحفظش في قاعدة البيانات. جرّب تاني."); return; }
     renderPublicAd();
     updateAdPreview();
     showToast("✓ تم حفظ وتطبيق الإعلان فوراً في الموقع! ✨");
@@ -3009,17 +3047,13 @@ window.KAYAN_CONFIG = {
 
   if(btnDeleteAd){
     btnDeleteAd.addEventListener("click", () => {
-      requestDeleteWithPassword("هل تريد بالتأكيد حذف شريط الإعلان وإلغاء تفعيله تماماً من الموقع؟", () => {
+      requestDeleteWithPassword("هل تريد بالتأكيد حذف شريط الإعلان وإلغاء تفعيله تماماً من الموقع؟", async () => {
         adminAdEnabled.checked = false;
         adminAdText.value = "";
         adminAdTag.value = "";
         adminAdBtnText.value = "";
-        saveAd({
-          enabled: false,
-          text: "",
-          tag: "",
-          btnText: ""
-        });
+        try { await saveAd({ enabled: false, text: "", tag: "", btnText: "" }); }
+        catch(err){ console.error("deleteAd error:", err); showToast("⚠️ الإعلان ما اتحذفش من قاعدة البيانات. جرّب تاني."); return; }
         localStorage.removeItem("kayan_ad_banner");
         renderPublicAd();
         updateAdPreview();
@@ -3556,7 +3590,7 @@ window.KAYAN_CONFIG = {
   }
 
   // Requests Table Listeners
-  document.getElementById("admin-requests-tbody")?.addEventListener("change", (e) => {
+  document.getElementById("admin-requests-tbody")?.addEventListener("change", async (e) => {
     const sel = e.target.closest('[data-req-action="change-status"]');
     if(!sel) return;
     const reqId = sel.dataset.reqId;
@@ -3564,8 +3598,16 @@ window.KAYAN_CONFIG = {
     const list = getRequests();
     const item = list.find(r => r.id === reqId);
     if(item){
+      const was = item.status;
       item.status = newStatus;
-      saveRequests(list).catch(() => {});
+      try { await saveRequests(list); }
+      catch(err){
+        console.error("request status save error:", err);
+        item.status = was;
+        renderRequestsTable();
+        showToast("⚠️ حالة الطلب ما اتحفظتش. جرّب تاني.");
+        return;
+      }
       updateRequestsBadge();
       showToast("تم تحديث حالة الطلب بنجاح!");
     }
@@ -3987,6 +4029,26 @@ window.KAYAN_CONFIG = {
     syncCreatedJournalMap();
     persistJournalLocal();
     initMultiSheets(excelRows);
+    // الشيتات المخصصة محفوظة في القاعدة أيضاً حتى لا تضيع عند تغيير الجهاز
+    if(db){
+      try {
+        const snap2 = await Promise.race([
+          db.ref("journal_custom_sheets").once("value"),
+          new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 10000))
+        ]);
+        const val = snap2 && snap2.val();
+        if(val && typeof val === "object"){
+          Object.keys(val).forEach(k => {
+            if(/^[a-zA-Z0-9_-]{1,64}$/.test(k) && k !== "journal" && val[k] && Array.isArray(val[k].rows)){
+              const rows = val[k].rows.filter(r => r && typeof r === "object");
+              while(rows.length < 15) rows.push(makeDefaultRow(rows.length + 1));
+              excelSheets[k] = { id: k, title: String(val[k].title || k), rows };
+            }
+          });
+          renderSheetTabsBar();
+        }
+      } catch(err){ console.warn("Could not read custom sheets:", err); }
+    }
   }
 
   function syncCreatedJournalMap(){
@@ -4000,19 +4062,17 @@ window.KAYAN_CONFIG = {
 
   function hasRowData(row){
     if(!row) return false;
-    return Boolean(
-      (row.name && String(row.name).trim()) ||
-      (row.client && String(row.client).trim()) ||
-      (row.details && String(row.details).trim()) ||
-      (row.amount && parseFloat(row.amount) > 0) ||
-      (row.commission && parseFloat(row.commission) > 0)
-    );
+    // أي خانة مكتوبة (غير رقم الحركة التلقائي) تعني صفاً حقيقياً يجب حفظه
+    return ["date","commission","amount","details","client","region","name","type"]
+      .some(k => row[k] !== undefined && row[k] !== null && String(row[k]).trim() !== "" && String(row[k]).trim() !== "0");
   }
 
   function persistJournalLocal(){
     if(!isAdmin) return;
+    const rows = (typeof excelSheets !== "undefined" && excelSheets.journal && excelSheets.journal.rows)
+      ? excelSheets.journal.rows : excelRows;
     try {
-      localStorage.setItem("kayan_journal_backup", JSON.stringify(excelRows));
+      localStorage.setItem("kayan_journal_backup", JSON.stringify(rows));
     } catch(e){}
   }
 
@@ -4027,40 +4087,52 @@ window.KAYAN_CONFIG = {
     }, 500);
   }
 
+  async function writeJournalRows(rows){
+    if(!db) throw new Error("database-unavailable");
+    const payload = {};
+    rows.forEach(row => {
+      if(row.id && hasRowData(row)){
+        payload[row.id] = {
+          ref: row.ref || "",
+          date: row.date || "",
+          type: row.type || "",
+          name: row.name || "",
+          region: row.region || "",
+          client: row.client || "",
+          details: row.details || "",
+          amount: parseFloat(row.amount) || 0,
+          // خانة العمولة هي اسم الموظف نصاً، لا تُحوَّل لرقم حتى لا تضيع
+          commission: row.commission === undefined || row.commission === null ? "" : String(row.commission),
+          updatedAt: new Date().toISOString()
+        };
+      }
+    });
+    await Promise.race([
+      db.ref("journal_entries").set(payload),
+      new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 20000))
+    ]);
+  }
+
   async function saveExcelData(showToastMsg = false){
-    if(!isAdmin) return;
+    if(!isAdmin) return false;
     if(excelSheets[currentSheetKey]){
       excelSheets[currentSheetKey].rows = excelRows;
     }
     syncCreatedJournalMap();
     persistJournalLocal();
-    persistAllSheets();
-
-    if(db){
-      try {
-        const payload = {};
-        excelRows.forEach(row => {
-          if(row.id && hasRowData(row)){
-            payload[row.id] = {
-              ref: row.ref || "",
-              date: row.date || "",
-              type: row.type || "",
-              name: row.name || "",
-              region: row.region || "",
-              client: row.client || "",
-              details: row.details || "",
-              amount: parseFloat(row.amount) || 0,
-              commission: parseFloat(row.commission) || 0,
-              updatedAt: new Date().toISOString()
-            };
-          }
-        });
-        await db.ref("journal_entries").set(payload);
-      } catch(err){
-        console.error("Firebase journal save error:", err);
+    try {
+      // دفتر اليومية وحده يُكتب في journal_entries؛ الشيتات المخصصة لا تكتب فوقه
+      if(currentSheetKey === "journal") await writeJournalRows(excelRows);
+      await persistAllSheets();
+    } catch(err){
+      console.error("Firebase journal save error:", err);
+      if(excelAutosaveBadge){
+        excelAutosaveBadge.textContent = "🔴 الحفظ ما تمش — جرّب تاني";
+        excelAutosaveBadge.style.color = "#fca5a5";
       }
+      if(showToastMsg) showToast("⚠️ دفتر اليومية ما اتحفظش. جرّب تاني.");
+      return false;
     }
-
     if(excelAutosaveBadge){
       excelAutosaveBadge.textContent = "🟢 تم الحفظ تلقائياً";
       excelAutosaveBadge.style.color = "#ffffff";
@@ -4068,6 +4140,7 @@ window.KAYAN_CONFIG = {
     if(showToastMsg){
       showToast("تم حفظ جميع خلايا دفتر اليومية بنجاح 💾");
     }
+    return true;
   }
 
   function recalcExcelStats(){
@@ -4292,16 +4365,7 @@ window.KAYAN_CONFIG = {
 
   async function executeDeleteRow(rIdx){
     if(rIdx < 0 || rIdx >= excelRows.length) return;
-    const row = excelRows[rIdx];
-
-    if(row.id && db){
-      try {
-        await db.ref("journal_entries/" + row.id).remove();
-      } catch(e){
-        console.error("Firebase delete error:", e);
-      }
-    }
-
+    const before = excelRows.slice();
     excelRows.splice(rIdx, 1);
     if(excelRows.length === 0){
       excelRows.push(makeDefaultRow(1));
@@ -4311,9 +4375,15 @@ window.KAYAN_CONFIG = {
         r.ref = String(idx + 1);
       }
     });
-
     renderExcelGrid();
-    scheduleExcelAutoSave();
+    const ok = await saveExcelData();
+    if(!ok){
+      excelRows = before;
+      if(excelSheets[currentSheetKey]) excelSheets[currentSheetKey].rows = excelRows;
+      renderExcelGrid();
+      showToast("⚠️ الصف لسه ما اتحذفش. جرّب تاني.");
+      return;
+    }
     showToast("تم حذف الحركة بنجاح بعد التحقق من كلمة السر 🗑️");
   }
 
@@ -4399,6 +4469,7 @@ window.KAYAN_CONFIG = {
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
+      URL.revokeObjectURL(a.href);
       showToast("تم تصدير ملف الإكسيل بنجاح 📥");
     };
   }
@@ -4487,20 +4558,20 @@ window.KAYAN_CONFIG = {
       localStorage.setItem("kayan_clients_list", JSON.stringify(savedClientList));
     } catch(e){}
 
-    if(db){
-      try {
-        const payload = {};
-        Object.keys(excelSheets).forEach(k => {
-          if(k !== "journal"){
-            payload[k] = {
-              title: excelSheets[k].title,
-              rows: (excelSheets[k].rows || []).filter(r => hasRowData(r))
-            };
-          }
-        });
-        db.ref("journal_custom_sheets").set(payload);
-      } catch(err){}
-    }
+    if(!db) return Promise.reject(new Error("database-unavailable"));
+    const payload = {};
+    Object.keys(excelSheets).forEach(k => {
+      if(k !== "journal"){
+        payload[k] = {
+          title: excelSheets[k].title,
+          rows: (excelSheets[k].rows || []).filter(r => hasRowData(r))
+        };
+      }
+    });
+    return Promise.race([
+      db.ref("journal_custom_sheets").set(payload),
+      new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 20000))
+    ]);
   }
 
   // التبديل بين الشيتات المنفصلة
@@ -4546,7 +4617,7 @@ window.KAYAN_CONFIG = {
       rows: newRows
     };
 
-    persistAllSheets();
+    persistAllSheets().catch(err => { console.error("add sheet save error:", err); showToast("⚠️ الشيت الجديد ما اتحفظش في قاعدة البيانات."); });
     switchToSheet(sheetId);
   }
 
@@ -4558,8 +4629,14 @@ window.KAYAN_CONFIG = {
     }
     if(!confirm(`هل أنت متأكد من حذف ورقة العمل (${excelSheets[sheetId]?.title}) نهائياً؟`)) return;
 
+    const removed = excelSheets[sheetId];
     delete excelSheets[sheetId];
-    persistAllSheets();
+    persistAllSheets().catch(err => {
+      console.error("delete sheet error:", err);
+      excelSheets[sheetId] = removed;
+      renderSheetTabsBar();
+      showToast("⚠️ الشيت ما اتحذفش من قاعدة البيانات. جرّب تاني.");
+    });
     switchToSheet("journal");
   }
 
@@ -4902,7 +4979,10 @@ window.KAYAN_CONFIG = {
     excelSheets.journal.rows.push(newRow);
     if(currentSheetKey === "journal") excelRows = excelSheets.journal.rows;
 
-    saveExcelData();
+    (async () => {
+      try { await writeJournalRows(excelSheets.journal.rows); persistJournalLocal(); }
+      catch(err){ console.error("quickAdd save error:", err); showToast("⚠️ المصروف ما اتحفظش في دفتر اليومية. جرّب تاني."); }
+    })();
     renderClientLedgerContent();
     updateClientOptionsDatalist();
     showToast(`تم إضافة مصروف (${type} - ${amount} ج.م) لحساب ${activeLedgerClient} ودفتر اليومية بنجاح 💾`);
