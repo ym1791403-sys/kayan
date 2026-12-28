@@ -1587,7 +1587,7 @@ window.KAYAN_CONFIG = {
             const hasImg = imgSrc && imgSrc !== PH;
             return (vs && vs.type === "html5" && vs.src)
               ? (() => {
-                  const previewUrl = (!hasImg && /^https:\/\//i.test(vs.src) && !vs.src.includes("#")) ? (vs.src + "#t=0.001") : vs.src;
+                  const previewUrl = (!hasImg && /^https:\/\//i.test(vs.src) && !vs.src.includes("#")) ? (vs.src + "#t=0.5") : vs.src;
                   return `<video src="${esc(previewUrl)}"${hasImg ? ` poster="${esc(imgSrc)}" preload="none"` : ` preload="metadata" muted`} playsinline title="اضغط لتشغيل فيديو الشقة" style="width:100%;height:100%;min-height:210px;object-fit:cover;display:block;background:#000;"></video>`;
                 })()
               : (p.video && !hasImg)
